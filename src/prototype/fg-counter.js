@@ -2,9 +2,9 @@
   'use strict';
 
   const art = {
-    board: '../../assets/images/fg-counter/board.webp',
-    light: '../../assets/images/fg-counter/light.webp',
-    braziers: '../../assets/images/fg-counter/braziers.webp',
+    board: './assets/images/fg-counter/board.webp',
+    light: './assets/images/fg-counter/light.webp',
+    braziers: './assets/images/fg-counter/braziers.webp',
   };
   // The registered atlas stores the steady flame, entry, then exit, at 24 fps.
   const tile = {width: 128, height: 240, columns: 12, fps: 24, x: -128, y: -352};

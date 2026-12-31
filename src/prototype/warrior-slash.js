@@ -1,6 +1,6 @@
 /* Frame-authored crescent and hook. Presentation only. */
 (()=>{'use strict';
-const SOURCE='../../assets/images/warrior-vfx/fire-double-atlas.webp';
+const SOURCE='./assets/images/warrior-vfx/fire-double-atlas.webp';
 const FRAMES=48,FW=1000,FH=880,PITCH=140,SCALE=.75,ORIGIN=[610,540];
 const FIRST_IMPACT_FRAME=8,SECOND_START_FRAME=12,SECOND_IMPACT_FRAME=20;
 const TILE_WIDTH=377,TILE_HEIGHT=335,COLUMNS=4,SEQUENCE_FRAMES=12,ART_IMPACT=5;
