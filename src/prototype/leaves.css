@@ -1,0 +1,3 @@
+/* The accepted ground mask and full scene coordinates; UI remains above the leaves. */
+.game>.scene-leaves{position:absolute;inset:0;display:none;width:100%;height:100%;z-index:-1;pointer-events:none;visibility:hidden;overflow:hidden}
+.game[data-scene="main"]>.scene-leaves.ready{display:block;visibility:visible}
