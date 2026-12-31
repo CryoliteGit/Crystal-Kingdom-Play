@@ -8,20 +8,7 @@ const clone=x=>JSON.parse(JSON.stringify(x));
 function rng(seed){let t=seed>>>0;const next=()=>{t=(t+0x6D2B79F5)>>>0;let a=Math.imul(t^(t>>>15),1|t);a^=a+Math.imul(a^(a>>>7),61|a);return((a^(a>>>14))>>>0)/4294967296};next.seed=()=>t;return next;}
 function cell(id,hero=null){return{id,m:1,hero};}
 function shuffle(a,r){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
-function blank(){return ROWS.map((n,c)=>Array.from({length:n},(_,j)=>cell(NORMAL[(c*2+j)%NORMAL.length])));}
 function fillHero(board,c,type){board[c]=Array.from({length:4},()=>cell('wild',type));}
-function fixture(type,random){let b=blank();if(type==='lose')b=ROWS.map((n,c)=>Array.from({length:n},()=>cell(NORMAL[c])));
-if(type==='win')for(let c=0;c<3;c++)b[c][0]=cell('chest');
-if(HEROES.includes(type))fillHero(b,2,type);
-if(type==='mage-nudge3')fillHero(b,2,'mage');
-if(type==='heroes')HEROES.forEach((h,i)=>fillHero(b,i+1,h));
-if(type==='heroes-random'){const draw=random||rng(1),u=draw(),count=u<.5?1:u<.9?2:3,types=shuffle(HEROES,draw),cols=shuffle([1,2,3],draw);for(let i=0;i<count;i++)fillHero(b,cols[i],types[i]);}
-if(type.startsWith('bonus')){let n=type==='bonus1'?1:type==='bonus2'?2:3;for(let c=1;c<=n;c++)b[c][0]=cell('bonus');}
-if(type==='bonus1')b[2][0]=cell('chest');
-if(type==='bonuswin')for(let c=0;c<3;c++)b[c][1]=cell('chest');
-if(type==='extra'){b[0][0]=cell('extra');b[4][0]=cell('extra');}
-if(type==='extra-hero'){b[1][1]=cell('extra');b[3][2]=cell('extra');fillHero(b,2,'cleric');}
-return b;}
 function makeBoard(r,mode,contract){let b=ROWS.map(n=>Array.from({length:n},()=>cell(NORMAL[Math.floor(r()*NORMAL.length)])));
 for(let c=1;c<=3;c++){const u=r();if(u<.15)fillHero(b,c,HEROES[Math.floor(r()*3)]);else if(mode==='base'&&u<.25)b[c][Math.floor(r()*4)]=cell('bonus');}
 if(mode==='base'&&contract==='expedition'){for(let c=1;c<=3;c++)b[c][0]=cell('bonus'); /* remove whole-reel heroes on these reels */ for(let c=1;c<=3;c++)if(b[c].some(x=>x.hero))b[c]=Array.from({length:4},(_,j)=>j===0?cell('bonus'):cell(NORMAL[Math.floor(r()*10)]));}
@@ -57,10 +44,10 @@ if(len<3)continue;const heroWays=totalWays-plainWays,rate=PAY[id][len-3];
 const plainWin=Math.round(betCents*rate*plainWays*waysFactor),heroWin=Math.round(betCents*rate*heroWays*waysFactor*multiplier);
 entries.push({symbolId:id,reels:len,ways:totalWays,plainWays,heroWays,rate,waysFactor,multiplier:heroWays?multiplier:1,plainWin,heroWin,win:plainWin+heroWin,positions});}
 return entries;}
-function resolve(options){const {seed,betCents,mode='base',contract='none',scenario='random',fgMultiplier=1,limitRemainingCents=betCents*MAX_WIN_MULTIPLIER}=options,r=rng(seed);
-const natural=scenario==='random'&&(mode==='free'||contract==='none');
+function resolve(options){const {seed,betCents,mode='base',contract='none',fgMultiplier=1,limitRemainingCents=betCents*MAX_WIN_MULTIPLIER}=options,r=rng(seed);
+const natural=mode==='free'||contract==='none';
 const sampled=natural?sampleStrips(r,mode):null;
-const initial=sampled?sampled.expandedBoard:(scenario==='random'?makeBoard(r,mode,contract):fixture((scenario==='extra'||scenario==='extra-hero')&&mode!=='free'?'lose':scenario,r));
+const initial=sampled?sampled.expandedBoard:makeBoard(r,mode,contract);
 const events=[],heroes=[],elixirs=[];
 let extra=0;
 if(mode==='free'){
@@ -79,7 +66,7 @@ for(let c=1;c<=3;c++)if(board[c][0].hero)heroes.push({col:c,type:board[c][0].her
 const bonusCount=board.flat().filter(x=>x.id==='bonus').length,trigger=mode==='base'&&bonusCount>=3;
 // Stop geometry is committed with the result, never picked by the animation.
 const presentation=rng(seed^0x5137a9d1),reelStops=sampled?sampled.reelStops:ROWS.map((_,col)=>({col,hero:null,offsetRows:0})),stoppedBoard=sampled?clone(sampled.initialBoard):clone(initial);
-for(const h of heroes){const offsetRows=sampled?reelStops[h.col].offsetRows:(scenario==='mage-nudge3'?-3:(presentation()<.5?-1:1));if(!sampled){reelStops[h.col]={col:h.col,hero:h.type,offsetRows};
+for(const h of heroes){const offsetRows=sampled?reelStops[h.col].offsetRows:(presentation()<.5?-1:1);if(!sampled){reelStops[h.col]={col:h.col,hero:h.type,offsetRows};
  for(let j=0;j<4;j++)if(j<offsetRows||j>=offsetRows+4)stoppedBoard[h.col][j]=cell(NORMAL[Math.floor(presentation()*NORMAL.length)]);}
  events.push({type:'WILD_NUDGE',col:h.col,hero:h.type,fromOffsetRows:offsetRows,toOffsetRows:0,afterColumn:clone(initial[h.col])});}
 
@@ -96,5 +83,5 @@ const rawEntries=evaluate(board,betCents,multiplier,waysFactor),uncappedRoundWin
 if(win===0){const conversionIndex=events.findIndex(event=>event.type==='BONUS_TO_WILD');if(conversionIndex>=0){board=clone(events[conversionIndex].beforeBoard);events.splice(conversionIndex,1);}}
 events.push({type:'WIN_SHOW',amount:win});if(maxWinReached)events.push({type:'MAX_WIN_REACHED',limit:betCents*MAX_WIN_MULTIPLIER,paid:win});if(trigger&&!maxWinReached)events.push({type:'BONUS_ENTER',spins:INITIAL_FREE_SPINS});
 r();return{roundId:'R-'+seed+'-'+mode,mode,betCents,mathProfile:sampled?global.ReelStrips.profile+'-unique-heroes':'test-scenario-or-contract',stripMode:sampled?mode:null,initialBoard:stoppedBoard,expandedBoard:initial,reelStops,finalBoard:board,orderedEvents:events,winEntries:entries,roundWin:win,uncappedRoundWin,maxWinReached,limitRemainingCents,bonusTriggered:trigger&&!maxWinReached,extraSpins:extra,multiplier,ways,waysFactor,heroes,nextSeed:r.seed()};}
-global.SlotEngine={ROWS,NORMAL,PAY,BETS,HEROES,MAX_WIN_MULTIPLIER,INITIAL_FREE_SPINS,clone,rng,cell,fixture,resolve,evaluate,stripWindow,sampleStrips};
+global.SlotEngine={ROWS,NORMAL,PAY,BETS,HEROES,MAX_WIN_MULTIPLIER,INITIAL_FREE_SPINS,clone,rng,cell,resolve,evaluate,stripWindow,sampleStrips};
 })(globalThis);
