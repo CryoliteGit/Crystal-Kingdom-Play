@@ -1,7 +1,7 @@
 /* Mage conversion presentation only. Internal engine event: SKILL_CONVERT (cleric). */
 (()=>{'use strict';
-const MATERIAL='../../assets/images/mage-convert/storm-weave.png',LIGHTNING='../../assets/images/mage-convert/lightning-atlas.png';
-const EXTRA_FILES=Object.freeze({preflashC:'../../assets/images/mage-convert/preflash-c.png',preflashD:'../../assets/images/mage-convert/preflash-d.png',mainB:'../../assets/images/mage-convert/main-alternate.png',mainC:'../../assets/images/mage-convert/main-third.png',curveB:'../../assets/images/mage-convert/curve-alternate.png'});
+const MATERIAL='./assets/images/mage-convert/storm-weave.png',LIGHTNING='./assets/images/mage-convert/lightning-atlas.png';
+const EXTRA_FILES=Object.freeze({preflashC:'./assets/images/mage-convert/preflash-c.png',preflashD:'./assets/images/mage-convert/preflash-d.png',mainB:'./assets/images/mage-convert/main-alternate.png',mainC:'./assets/images/mage-convert/main-third.png',curveB:'./assets/images/mage-convert/curve-alternate.png'});
 const BOLT_POOLS=Object.freeze({preflash:Object.freeze([0,2,'preflashC','preflashD']),main:Object.freeze([10,'mainB','mainC']),curve:Object.freeze([12,'curveB'])});
 const FLOW=Object.freeze({summon:420,flash1:780,flash2:980,flashDuration:50,hit:1270,impact:1320,fadeEnd:1740,residualEnd:1870,end:2400});
 const HIT_HEIGHT=.9,RESIDUAL_SCALE=.66,RING_FINAL_SCALE=.9,CURVE_START_MIN=-20,CURVE_START_MAX=300,CURVE_START_GAP=35;

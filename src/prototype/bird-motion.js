@@ -1,5 +1,5 @@
 (()=>{'use strict';
-const atlas='../../assets/images/prototype/birds/bird-atlas-painted-v2.png',peckAtlas='../../assets/images/prototype/birds/bird-peck-atlas.png';
+const atlas='./assets/images/prototype/birds/bird-atlas-painted-v2.png',peckAtlas='./assets/images/prototype/birds/bird-peck-atlas.png';
 const frameNames=['up','upper-down','level-down','lower-down','down','upper-recovery','near-up','up-recovery','brake','touch','fold','perch'];
 const anchors=[[250,324],[635,324],[1015,324],[1378,324],[248,646],[650,647],[1030,646],[1400,646],[247,930],[646,930],[1018,930],[1382,930]];
 const frames=anchors.map((anchor,i)=>({name:frameNames[i],rect:[(i%4)*384,i<4?0:i<8?341:683,384,i>=4&&i<8?342:341],anchor,factor:1,asset:atlas}));

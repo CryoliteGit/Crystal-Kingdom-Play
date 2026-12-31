@@ -1,41 +1,14 @@
 <!doctype html>
-<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Crystal Kingdom · 三職遠征</title><link rel="icon" href="data:,"><link rel="stylesheet" href="elixir-motion.css?v=20261219-elixir-motion"><link rel="stylesheet" href="game.css?v=public-b2f020d18deb"><link rel="stylesheet" href="controls.css?v=20261030-odds-viewport"><link rel="stylesheet" href="scenery.css?v=20261028-clouds-live"><link rel="stylesheet" href="leaves.css?v=20261029-leaves-live"><link rel="stylesheet" href="birds.css?v=20261029-birds-leaves-30-90"><style id="mega-layered-layout">
-.game .big-win-overlay.mega-win-animated .big-win-card{top:calc(55% + var(--award-drop) - .5cqw);aspect-ratio:512 / 700}
-.game .big-win-overlay.mega-win-animated .mega-win-canvas{position:absolute;left:0;top:0}
-.game .g01-super-award :is(.super-payout,.super-rock-backing,.super-rock-decor){top:1.46484375%}
-.game .g01-super-award strong.super-amount{top:77.39484375%}
-</style><style id="epic-polished-layout">
-.game .big-win-overlay.epic-win-animated .big-win-card{top:calc(55% + var(--award-drop) + 10.036cqw)}
-</style></head>
-<body data-mega-version="layered-20261127"><main class="workspace"><section class="game" aria-label="三職遠征轉輪遊戲">
-<div class="scenery"></div><div class="scene-reference" aria-hidden="true"></div><div class="atmosphere" aria-hidden="true"></div><div class="vignette"></div>
-<header class="masthead"><h1 class="sr-only">三職遠征 · 可玩原型</h1></header>
-<div class="world-space"><div class="hint-plaque"><h2>三職 Wild</h2><p>填滿所在轉輪<br>並發動職業技能</p><div id="hint-portraits" class="hint-portraits"></div></div></div>
-<div id="scene-title" class="scene-title">城鎮冒險</div><div class="board-top"><span id="mode-label">城鎮冒險</span><strong id="ways">576 WAYS</strong><span id="multiplier">5 REELS</span></div>
-<div id="fg-hud" class="fg-hud" hidden><span id="fg-count"></span><strong id="fg-total"></strong></div>
-<div class="reel-frame"><div class="corner tl">◆</div><div class="corner tr">◆</div><div id="reels" class="reels" aria-label="五輪盤面"></div><div class="corner bl">◆</div><div class="corner br">◆</div><div id="skill-flash" class="skill-flash" hidden></div></div>
-<div class="result-banner" role="status" aria-live="polite"><strong id="result-title">遠征準備就緒</strong><span id="result-detail">按下旋轉，展開冒險</span></div>
-<div class="ledger"><div id="ledger-art" aria-hidden="true"></div><div class="balance-ledger"><span>BALANCE</span><strong id="balance"></strong></div><div class="win-ledger"><span>WIN</span><strong id="win">0.00</strong></div><button id="bet-open"><span>TOTAL BET</span><strong id="bet"></strong></button><button class="menu" id="menu" aria-label="Open game menu"><span id="menu-art" aria-hidden="true"></span></button></div>
-<div class="contract-strip"><button id="contract-open">◇ 冒險契約 <b id="contract-name">未啟用</b></button><span>基準 <b id="base-bet"></b> · 費用 <b id="cost"></b></span></div>
-
-<div class="controls"><button class="control" id="quick" aria-pressed="false"><span class="coin" data-ui="quick"></span></button><button class="control" id="minus" aria-label="Decrease bet"><span class="coin" data-ui="minus"></span></button><button class="spin" id="spin" aria-label="Spin"><span class="spin-base" data-ui="spin"></span><span class="spin-ring" data-ui="spin-disc"></span><span class="spin-caption">SPIN</span><span id="auto-count" hidden></span><span class="burst"></span></button><button class="control" id="plus" aria-label="Increase bet"><span class="coin" data-ui="plus"></span></button><button class="control" id="auto-open" aria-label="Auto Play"><span class="coin" data-ui="auto"></span><span id="auto-icon" class="auto-stop-mark" hidden aria-hidden="true"></span></button></div>
-<section id="fg-counter" class="fg-counter" aria-label="Free Game Remaining" hidden><canvas width="1052" height="392" aria-hidden="true"></canvas><output aria-live="polite"></output></section>
-<footer class="game-footer"><button id="sound" class="sound" aria-label="開啟音效" aria-pressed="false">♪</button><span>可玩原型 · 虛擬點數</span><span>576 Ways</span></footer>
-</section></main>
-<dialog id="modal"><div class="modal-inner"><button id="modal-close" class="modal-close" aria-label="關閉">×</button><div id="modal-content"></div></div></dialog>
-<script src="reels.js?v=20261221-fg-equal24"></script><script src="engine.js?v=public-8eecc89dab5c"></script><script src="controls.js?v=20261030-odds-viewport"></script><script src="autoplay.js?v=20261030-odds-viewport"></script><script src="scenery.js?v=20261028-clouds-live"></script><script src="leaf-shapes.js?v=20261029-leaves-live"></script><script src="leaf-physics.js?v=20261029-birds-leaves-30-90"></script><script src="leaves.js?v=20261029-leaves-live"></script><script src="bird-motion.js?v=20261029-birds-leaves-30-90"></script><script src="birds.js?v=20261029-birds-leaves-30-90"></script><script src="rule-pages.js?v=20261030-odds-viewport"></script><script src="rule-motion.js?v=20261030-odds-viewport"></script><script src="warrior-glass.js?v=20261228-warrior-size-68160af4f8"></script><script src="warrior-slash.js?v=20261228-warrior-coordinates-43ad0c73bb"></script><script src="mage-convert.js?v=20261228-symbol-layout-e404eea883"></script><script src="priest-particles.js?v=20261112-priest-live"></script><script src="priest-x2.js?v=20261228-symbol-layout-e404eea883"></script><script src="big-win.js?v=20261211-original-restored"></script><script src="super-fire.js?v=20261116-super-live"></script><script src="../../docs/game_design/fire_wind_workbench/wind.js?v=20261122-super01-perf"></script><script src="../../docs/game_design/fire_tornado_fusion_preview/fusion.js?v=20261122-super01-perf"></script><script src="super-tornado.js?v=20261228-super-perf-cf3fa88e72e7"></script><script src="../../docs/game_design/super_win_warrior_preview/rock-debris.js?v=20261123-super-count-rocks"></script><script src="super-effects.js?v=20261228-super-perf-5eb2cd40bdc0"></script><script src="super-win.js?v=20261228-super-perf-476ff8476441"></script><script src="../../docs/game_design/mega_win_preview/prize-seals.js?v=20261123-thick-seal-rims"></script><script src="../../docs/game_design/mega_win_preview/motion-layered.js?v=20261203-temp-audio"></script><script src="../../docs/game_design/epic_win_preview/preview-polished.js?v=20261231-epic-8813115215bb"></script><script src="epic-win-audio.js?v=20261231-epic-6ce1c89d7526"></script><script src="game-audio.js?v=20261231-epic-3dbcfe12af3a"></script><script src="elixir-motion.js?v=20261221-elixir-inertia"></script><script src="fg-counter.js?v=20261221-fg-plus-one"></script><script src="fg-gate.js?v=20261228-mirror200"></script><script src="game.js?v=public-ccb89968f6be"></script><script id="super-gap25-shine">(()=>{
-const api=BigWinFX.boardShine,draw=api.draw,masks=new WeakMap();
-api.draw=function(ctx,mask,sweep,opacity,hit,railY,railHeight){
- if(ctx.canvas.classList.contains('super-board-shine')){
-  let shifted=masks.get(mask);
-  if(!shifted){
-   shifted=document.createElement('canvas');shifted.width=mask.width;shifted.height=mask.height;
-   const ink=shifted.getContext('2d'),cut=mask.height*606/1024,dy=mask.height*15/1024;
-   ink.drawImage(mask,0,0,mask.width,cut,0,0,mask.width,cut);
-   ink.drawImage(mask,0,cut,mask.width,mask.height-cut,0,cut+dy,mask.width,mask.height-cut);
-   masks.set(mask,shifted);
-  }
-  return draw.call(this,ctx,shifted,sweep,opacity,hit,railY+15,railHeight);
- }
- return draw.apply(this,arguments);
-};})();</script></body></html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crystal Kingdom</title>
+<script>const home=new URL('../../',location.href);
+home.search=location.search;
+home.searchParams.set('_ckHome','1');
+home.hash=location.hash;
+location.replace(home.href);</script>
+</head>
+<body><a href="../../">開啟 Crystal Kingdom</a></body>
+</html>
