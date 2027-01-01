@@ -1,7 +1,7 @@
 // Local demonstration provider only. Fixed scenarios never enter this worker.
 'use strict';
-importScripts('reels.js?v=20270101-fixed-pwm','engine.js?v=20270101-fixed-pwm','outcome-core.js?v=book4');
-const catalog=fetch('outcome-book.json?v=book4').then(r=>{
+importScripts('reels.js?v=20270101-fixed-pwm','engine.js?v=20270101-fixed-pwm','outcome-core.js?v=book5');
+const catalog=fetch('outcome-book.json?v=book5').then(r=>{
   if(!r.ok)throw Error('Catalog HTTP '+r.status);
   return r.json();
 }).then(OutcomeCore.open);

@@ -9,13 +9,24 @@ const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),smooth=x=>{x=clamp(x);return 
 const ATLAS={"version":1,"frameSize":512,"columns":4,"width":2048,"height":1024,"frames":{"0":{"rect":[0,0,512,512],"bounds":{"left":88,"top":0,"right":325,"bottom":402},"tipX":260.6774193548387,"tipY":399},"2":{"rect":[512,0,512,512],"bounds":{"left":180,"top":0,"right":358,"bottom":424},"tipX":262.74673507462677,"tipY":417},"10":{"rect":[1024,0,512,512],"bounds":{"left":96,"top":0,"right":302,"bottom":438},"tipX":278.83897243107776,"tipY":434},"12":{"rect":[1536,0,512,512],"bounds":{"left":129,"top":0,"right":395,"bottom":453},"tipX":241.70490423068847,"tipY":442},"14":{"rect":[0,512,512,512],"bounds":{"left":151,"top":0,"right":418,"bottom":454},"tipX":230.27229970807647,"tipY":441},"16":{"rect":[512,512,512,512],"bounds":{"left":154,"top":0,"right":417,"bottom":450},"tipX":279.608150242912,"tipY":439},"18":{"rect":[1024,512,512,512],"bounds":{"left":151,"top":101,"right":413,"bottom":450},"tipX":262.9012498891941,"tipY":438}},"placement":{"anchorX":278.83897243107776,"anchorY":434,"top":0},"reference":{"frames":20,"durationMs":1900,"usedFrames":[0,2,10,12,14,16,18]}};
 
 function createRingPainter(material){
- const W=640,H=640,CX=320,CY=320,R=224,RIBBON_HALF=21,PERIOD=6000,TAU=Math.PI*2,CAMERA=950,DPR=.5,effectAlpha=1;
- const $=id=>id==='design'?{value:'ribbon'}:null;
+ const W=640,H=640,CX=320,CY=320,R=224,PERIOD=6000,TAU=Math.PI*2,CAMERA=950,DPR=.5,effectAlpha=1;
+ // Both passes share the decoded ribbon tile and scratch canvases. Each caller
+ // composites the returned layers synchronously before the next paint.
+ const makePlanes=values=>values.map(([tilt,roll,size])=>({tilt:tilt*Math.PI/180,roll:roll*Math.PI/180,size}));
+ const targetPlanes=makePlanes([[55,63,1],[73,-25,1.04]]),wildPlanes=makePlanes([[77,72.6,1],[75.6,-31.2,1.063]]);
+ const targetEdges=[-21,-16.5,16.5,21],wildEdges=targetEdges.map(h=>h/2);
+ let diagonal=false,planes=targetPlanes,ribbonHalf=21;
  let yawSin=0,yawCos=1,ctx,activeRibbonTile;
  const back=document.createElement('canvas'),front=document.createElement('canvas');for(const c of [back,front]){c.width=320;c.height=320;}
 function project(theta,radius,ring,height=0){
- const previous=$('design').value==='previous',tilt=(previous?58:ring===0?55:73)*Math.PI/180,roll=(previous?(ring===0?-46:46):(ring===0?63:-25))*Math.PI/180;
- radius*=previous?1:ring===0?1:1.04;
+ const {tilt,roll,size}=planes[ring];
+ radius*=size;
+ // Measure depth at the ribbon centre so both edges and the texture widen together.
+ if(diagonal && ring===1){
+  const x=Math.cos(theta)*Math.cos(roll)-Math.sin(theta)*Math.cos(tilt)*Math.sin(roll);
+  const depth=Math.max(0,Math.sin(theta)*Math.sin(tilt)*yawCos-x*yawSin);
+  height*=1+.416*depth*depth*(3-2*depth);
+ }
  const u=Math.cos(theta)*radius,v=Math.sin(theta)*radius*Math.cos(tilt)-height*Math.sin(tilt),z=Math.sin(theta)*radius*Math.sin(tilt)+height*Math.cos(tilt),x=u*Math.cos(roll)-v*Math.sin(roll),y=u*Math.sin(roll)+v*Math.cos(roll),yawX=x*yawCos+z*yawSin,yawZ=-x*yawSin+z*yawCos,f=CAMERA/(CAMERA-yawZ);return{x:CX+yawX*f,y:CY+y*f,z:yawZ};}
 
 function prepareRibbonTexture(img){
@@ -29,7 +40,7 @@ function prepareRibbonTexture(img){
 }
 function ribbonTextureFaces(t,ring,add){const steps=128,repeats=8,offset=(ring===0?1:-1)*t/PERIOD*TAU+ring*.13;
  for(let i=0;i<steps;i++){const a=i/steps*TAU,b=(i+1)/steps*TAU,du=repeats/steps,u=((a-offset)/TAU*repeats%1+1)%1;
-  const face=(start,end,u0,u1)=>add([project(start,R,ring,RIBBON_HALF),project(end,R,ring,RIBBON_HALF),project(end,R,ring,-RIBBON_HALF),project(start,R,ring,-RIBBON_HALF)],'texture',true,{u0,u1});
+  const face=(start,end,u0,u1)=>add([project(start,R,ring,ribbonHalf),project(end,R,ring,ribbonHalf),project(end,R,ring,-ribbonHalf),project(start,R,ring,-ribbonHalf)],'texture',true,{u0,u1});
   if(u+du>1+1e-9){const mid=a+(b-a)*(1-u)/du;face(a,mid,u,1);face(mid,b,0,u+du-1);}else face(a,b,u,Math.min(1,u+du));
  }
 }
@@ -41,9 +52,13 @@ function drawRibbonTextureLayer(parts,front){ctx.save();ctx.globalAlpha=(front?.
 
  activeRibbonTile=prepareRibbonTexture(material);
  function path(points,closed){points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));if(closed)ctx.closePath();}
- function render(t){const yaw=Math.sin(t/PERIOD*TAU)*32*Math.PI/180;yawSin=Math.sin(yaw);yawCos=Math.cos(yaw);
+ function render(t,wild=false){
+  diagonal=wild;planes=wild?wildPlanes:targetPlanes;
+  const edges=wild?wildEdges:targetEdges;
+  ribbonHalf=edges[3];
+  const yaw=Math.sin((diagonal?t-210:t)/PERIOD*TAU)*(diagonal?9:32)*Math.PI/180;yawSin=Math.sin(yaw);yawCos=Math.cos(yaw);
   const parts=[],add=(points,kind,closed=false,extra={})=>parts.push({points,kind,closed,...extra,z:points.reduce((sum,p)=>sum+p.z,0)/points.length});
-  for(let ring=0;ring<2;ring++){ribbonTextureFaces(t,ring,add);for(let i=0;i<64;i++)for(const h of [-21,-16.5,16.5,21])add([project(i/64*TAU,R,ring,h),project((i+1)/64*TAU,R,ring,h)],'edge');}
+  for(let ring=0;ring<2;ring++){ribbonTextureFaces(t,ring,add);for(let i=0;i<64;i++)for(const h of edges)add([project(i/64*TAU,R,ring,h),project((i+1)/64*TAU,R,ring,h)],'edge');}
   parts.sort((a,b)=>a.z-b.z);
   for(const [canvas,isFront] of [[back,false],[front,true]]){ctx=canvas.getContext('2d');ctx.setTransform(DPR,0,0,DPR,0,0);ctx.clearRect(0,0,W,H);drawRibbonTextureLayer(parts,isFront);ctx.save();ctx.globalCompositeOperation='screen';ctx.lineJoin='round';ctx.lineCap='round';ctx.beginPath();for(const p of parts)if(p.kind==='edge'&&(p.z>=0)===isFront)path(p.points,false);
    for(const [width,color,alpha,blur] of [[4.5,'#1ba9ff',.16,10],[1.05,'#8dffff',isFront?.52:.23,3]]){ctx.lineWidth=width;ctx.strokeStyle=color;ctx.globalAlpha=alpha;ctx.shadowColor=color;ctx.shadowBlur=blur*DPR;ctx.stroke();}ctx.restore();
@@ -158,5 +173,6 @@ function prepare(options){
  const done=play({...options,activation,signal:controller.signal,onSymbol:(...args)=>(callbacks.onSymbol||options.onSymbol)?.(...args),onHit:(...args)=>callbacks.onHit?.(...args),onEvent:(...args)=>(callbacks.onEvent||options.onEvent)?.(...args)});done.catch(()=>{});
  return{play(options){callbacks=options;activate();return done;},dispose(){controller.abort();}};
 }
-window.MageConvertFX={play,prepare,ready,timing:FLOW,inspect:()=>[...runs].map(r=>({time:r.time,ringTime:r.ringTime,preparing:r.preparing,targets:r.targets,stage:r.canvas.dataset.mageStage,selections:r.selections,frames:r.frames,boxes:r.boxes||[]}))};
+const renderWildRings=ms=>painter.render(ms,true);
+window.MageConvertFX={play,prepare,ready,get wildRings(){return painter?renderWildRings:null;},timing:FLOW,inspect:()=>[...runs].map(r=>({time:r.time,ringTime:r.ringTime,preparing:r.preparing,targets:r.targets,stage:r.canvas.dataset.mageStage,selections:r.selections,frames:r.frames,boxes:r.boxes||[]}))};
 })();

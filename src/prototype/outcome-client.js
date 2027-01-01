@@ -1,7 +1,7 @@
 // Only the selected plan crosses the worker boundary. The renderer never receives a picker.
 ((root)=>{
 'use strict';
-const workerURL=new URL('outcome-worker.js?v=book4',document.currentScript.src);
+const workerURL=new URL('outcome-worker.js?v=book5',document.currentScript.src);
 let worker=null,waiting=false;
 function connect(){
   const w=new Worker(workerURL,{name:'Crystal Kingdom demo draw'});

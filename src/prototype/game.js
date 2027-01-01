@@ -420,9 +420,14 @@ function show(html,essential=false){
  if(!modal.inert)modal.querySelector('button:not([hidden]):not(:disabled)')?.focus({preventScroll:true});
 }
 $('modal').addEventListener('close',()=>{if($('modal').open)return;GameControls.clearAutoMenuEffects();delete $('modal').dataset.controlOwner;$('modal').removeAttribute('closedby');$('modal').inert=false;});
-function close(){if($('modal').dataset.essential==='1')return;$('modal').close();if(!busy)schedule();}
+function close(withSound=true){
+ const modal=$('modal');
+ if(modal.dataset.essential==='1')return;
+ if(withSound&&modal.open)gameAudio?.turn(false);
+ modal.close();if(!busy)schedule();
+}
 $('modal').addEventListener('keydown',e=>{if(e.key==='Escape'&&$('menu-rules')&&!$('menu-rules').hidden){e.preventDefault();e.stopPropagation();setRuleSheet(false);}});
-$('modal-close').onclick=close;$('modal').addEventListener('cancel',e=>{if($('modal').dataset.essential==='1')e.preventDefault();else if($('menu-rules')&&!$('menu-rules').hidden){e.preventDefault();setRuleSheet(false);}});$('modal').addEventListener('click',e=>{if(e.target===$('modal'))close();});
+$('modal-close').onclick=()=>close();$('modal').addEventListener('cancel',e=>{if($('modal').dataset.essential==='1')e.preventDefault();else if($('menu-rules')&&!$('menu-rules').hidden){e.preventDefault();setRuleSheet(false);}else if(!e.defaultPrevented)gameAudio?.turn(false);});$('modal').addEventListener('click',e=>{if(e.target===$('modal'))close();});
 const wait=(ms,min=0)=>new Promise(resolve=>{let spent=0;function tick(){if((skip&&spent>=min)||spent>=ms){resolve();return;}spent+=20;setTimeout(tick,20);}tick();});
 function schedule(){
  clearTimeout(timer);
@@ -902,6 +907,12 @@ function skillSymbolTiming(hold){
  const quick=effectiveQuick(),rise=quick?symbolPresentation.quickRise:symbolPresentation.rise;
  return {rise,hold,duration:rise+hold+(quick?symbolPresentation.quickReturnMs:symbolPresentation.returnMs)};
 }
+function activateWild(hero,flash){
+ const display=heroDisplays.get(hero)?.display||hero;
+ if(flash>80 && window.WildActivationFX?.play(display,flash))return;
+ // Preserve the low-motion and missing-art fallback on the existing display.
+ hero?.style.setProperty('--warrior-vfx-ms',flash+'ms');hero?.classList.add('warrior-skill-flash');
+}
 async function splitWarrior(ev){
  const magic=warriorMagicRuns.get(ev.col),targets=ev.targets||[],hero=$('reels').querySelector(`[data-reel="${ev.col}"] .landing-segment .hero-reel`),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  const duration=(normal,fast)=>reduced?80:effectiveQuick()?fast:normal,flash=duration(320,180),strike=duration(800,480);
@@ -911,7 +922,7 @@ async function splitWarrior(ev){
  const syncFlights=()=>{for(const {source,node} of splitFlights)if(source.isConnected&&node.isConnected)symbolLayout.place(node,source);};
  $('skill-flash').textContent='戰士分裂 · '+targets.length+' 格';$('skill-flash').hidden=true;
  try{
-  phase('warrior-activate');hero?.style.setProperty('--warrior-vfx-ms',flash+'ms');hero?.classList.add('warrior-skill-flash');
+  phase('warrior-activate');activateWild(hero,flash);
   // The reference shout leads the first swing by 143 ms. Both the flash and
   // the sigil hold gate the swing, even when another hero has delayed this turn.
   const holdMs=300,leadMs=Math.min(143,flash);
@@ -930,8 +941,9 @@ async function splitWarrior(ev){
   phase('targeting');trace('TARGETS_MARKED',{event:ev.type,targets,before:E.clone(activeVisual)});
   for(const [c,j] of targets)activeCell(c,j)?.classList.add('target');
   let splitDone=Promise.resolve(),transformed=false;
+  // Only multiplicity changes here. A previous mage cast may have changed the ID.
   const commitSplit=()=>{if(transformed)return;transformed=true;trace('WARRIOR_STRIKE_HIT',{col:ev.col,targets});phase('transform');
-   for(const [c,j] of targets){const before=E.clone(activeVisual[c][j]),after=E.clone(ev.board[c][j]),old=activeCell(c,j),original=old?.querySelector(':scope>.asset')?.getBoundingClientRect();if(old){old.outerHTML=cellMarkup(after,c,j);const cell=activeCell(c,j);
+   for(const [c,j] of targets){const before=E.clone(activeVisual[c][j]),after={...before,m:ev.board[c][j].m},old=activeCell(c,j),original=old?.querySelector(':scope>.asset')?.getBoundingClientRect();if(old){old.outerHTML=cellMarkup(after,c,j);const cell=activeCell(c,j);
      if(!reduced&&original){const node=cell.cloneNode(true);node.classList.add('warrior-split-flight');node.setAttribute('aria-hidden','true');node.style.borderBottomWidth=getComputedStyle(cell).borderBottomWidth;node.style.zIndex=String(1000+symbolPriority(c,j));symbolOverflowRoot().append(node);splitFlights.push({source:cell,node,original});cell.classList.add('warrior-split-source');}
    }activeVisual[c][j]=after;trace('CELL_TRANSFORM',{event:ev.type,col:c,row:j,before,after});}
     // Converting a winning symbol may have retained its old display host.
@@ -1055,13 +1067,13 @@ async function convertMage(ev){
  const hero=$('reels').querySelector(`[data-reel="${ev.col}"] .landing-segment .hero-reel`),targets=ev.targets||[],reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,flash=reduced?80:effectiveQuick()?180:320,title='法師同化 · '+NAMES[ev.symbolId];let committed=false;
  let lockMotions=[],disposeBurst;
  const commit=({time=0,expectedTime=0,reduced=false}={})=>{if(committed)return;committed=true;phase('transform');trace('MAGE_CONVERT_HIT',{col:ev.col,targets,time,expectedTime,reduced});fadeMageBackdrop();
-  for(const [c,j] of targets){const before=E.clone(activeVisual[c][j]),after=E.clone(ev.board[c][j]),old=activeCell(c,j);if(old)old.outerHTML=cellMarkup(after,c,j);activeVisual[c][j]=after;trace('CELL_TRANSFORM',{event:ev.type,col:c,row:j,before,after});}syncWarriorSplitDisplays();lockMotions=showLockedMageSymbols(targets,reduced);
+  for(const [c,j] of targets){const before=E.clone(activeVisual[c][j]),after={...before,id:ev.board[c][j].id},old=activeCell(c,j);if(old)old.outerHTML=cellMarkup(after,c,j);activeVisual[c][j]=after;trace('CELL_TRANSFORM',{event:ev.type,col:c,row:j,before,after});}syncWarriorSplitDisplays();lockMotions=showLockedMageSymbols(targets,reduced);
   if(lockMotions.length)disposeBurst=window.SymbolBurstFX?.play({root:document.querySelector('.game'),entries:targets.map(([c,j])=>({node:()=>mageVisualHost(c,j)})),color:'blue',duration:733.333333*(effectiveQuick()?.75:1),clock:()=>Number(lockMotions[0].currentTime??0),onEvent:(stage,data)=>trace('MAGE_RING_'+stage.toUpperCase(),{col:ev.col,targets,...data})});
  };
 
  const visualSeed=[...(activeResult.roundId+'|'+ev.col)].reduce((n,ch)=>Math.imul(n^ch.charCodeAt(0),16777619)>>>0,2166136261);
  try{
-  phase('mage-activate');hero?.style.setProperty('--warrior-vfx-ms',flash+'ms');hero?.classList.add('warrior-skill-flash');
+  phase('mage-activate');activateWild(hero,flash);
   trace('MAGE_WILD_FLASH_START',{col:ev.col,targets,duration:flash,reduced});await new Promise(resolve=>setTimeout(resolve,flash));
   hero?.classList.remove('warrior-skill-flash');trace('MAGE_WILD_FLASH_END',{col:ev.col});
  phase('targeting');trace('TARGETS_MARKED',{event:ev.type,targets,before:E.clone(activeVisual)});$('skill-flash').hidden=true;msg(title,'符文環繞 · 雷光第三下命中時鎖定圖騰');
@@ -1071,7 +1083,7 @@ async function convertMage(ev){
    onHit:commit,onEvent:(stage,data)=>trace('MAGE_FX_'+stage.toUpperCase().replaceAll('-','_'),{col:ev.col,targets,...data})});
   if(!played){trace('MAGE_CONVERT_ASSET_FALLBACK',{col:ev.col,targets});commit();}
   await Promise.allSettled(lockMotions.map(motion=>motion.finished));
-  trace('MAGE_CONVERT_END',{col:ev.col,targets});
+  trace('MAGE_CONVERT_END',{col:ev.col,targets,beforeSplit:activeResult.orderedEvents.some(e=>e.type==='SKILL_SPLIT')});
  }finally{
   disposeBurst?.();for(const motion of lockMotions)motion.cancel();
   if(lockMotions.length)syncChestWinDisplays();
@@ -1399,6 +1411,24 @@ function displayRestingBoard(hits){
  const {board,reelStops}=restingView();
  displayBoard(board,{reelStops,hits});
 }
+// Stage the visible roles independently of reel order and the committed math events.
+// A role owns its nudge, target preparation and skill through the end of the cast.
+function presentationEvents(events){
+ const nudges=events.filter(e=>e.type==='WILD_NUDGE');
+ if(nudges.length<2)return events;
+ const roles=['warrior','cleric','mage']; // priest, mage, warrior (engine IDs)
+ nudges.sort((a,b)=>roles.indexOf(a.hero)-roles.indexOf(b.hero));
+ const queue=[],multiplier=events.find(e=>e.type==='MULTIPLIER_ADD');
+ for(const nudge of nudges){
+  queue.push(nudge);
+  // The FG multiplier still appears once all participating reels have expanded.
+  if(multiplier&&nudge===nudges[nudges.length-1])queue.push(multiplier);
+  queue.push(...events.filter(e=>e.col===nudge.col&&e.type.startsWith('SKILL_')));
+ }
+ const staged=new Set(queue);
+ let i=0;
+ return events.map(e=>staged.has(e)?queue[i++]:e);
+}
 async function animate(result,{directSuper=false,demoLightning=false,fgEntryPreview=false}={}){
  const quietWild=isQuietWild(result);
  const elixirs=result.extraSpins?elixirPresentation():null;
@@ -1409,12 +1439,12 @@ async function animate(result,{directSuper=false,demoLightning=false,fgEntryPrev
 msg('遠征啟程','轉輪轉動中 · 點擊旋轉可加速停輪');if(!gameAudio)beep(220,.15,'triangle');let priestStart=null;
 await rollReels(result,()=>{if(!quietWild&&!result.extraSpins)priestStart=startPriestGathering(result);},{holdLanding:!showDirectSuper,elixirs});await priestStart;
 if(quietWild)trace('WILD_STATIC_LANDING',{count:result.heroes.length});
-for(const ev of result.orderedEvents){
+for(const ev of presentationEvents(result.orderedEvents)){
  // The result (including the carried FG multiplier) is settled unchanged.
  if(quietWild&&(ev.type==='WILD_NUDGE'||ev.type==='MULTIPLIER_ADD'||ev.type.startsWith('SKILL_')))continue;
  if(ev.type==='WILD_NUDGE'){const reel=$('reels').querySelector(`[data-reel="${ev.col}"]`),hero=reel.querySelector('.landing-segment .hero-reel');phase('nudge');reel.dataset.phase='nudge';const from=ev.fromOffsetRows??0;trace('NUDGE_START',{col:ev.col,fromOffsetRows:from,hero:ev.hero});if(ev.hero==='mage'){const skill=result.orderedEvents.find(item=>item.type==='SKILL_SPLIT'&&item.col===ev.col);if(skill?.targets.length)prepareWarriorEffect(ev.col,skill.targets,result.roundId);}if(ev.hero==='cleric'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const skill=result.orderedEvents.find(item=>item.type==='SKILL_CONVERT'&&item.col===ev.col);if(skill?.targets.length){mageRingRuns.get(ev.col)?.dispose();const seed=[...(result.roundId+'|'+ev.col)].reduce((n,ch)=>Math.imul(n^ch.charCodeAt(0),16777619)>>>0,2166136261);mageRingRuns.set(ev.col,MageConvertFX.prepare({root:document.querySelector('.game'),targets:skill.targets,cellFor:activeCell,hostFor:mageVisualHost,normalIds:E.NORMAL,startSymbolFor:(c,j)=>activeVisual[c][j].id,seed,lightningSeed:mageDemoLightningSeed(ev.col),rate:effectiveQuick()?4/3:1,lightningStartMs:effectiveQuick()?260:320,onSymbol:showMageShuffle,onEvent:(stage,data)=>trace('MAGE_FX_'+stage.toUpperCase().replaceAll('-','_'),{col:ev.col,targets:skill.targets,...data})}));trace('MAGE_RING_SUMMON_START',{col:ev.col,targets:skill.targets});}}msg(HERONAME[ev.hero]+'登場','角色沿原位置推移，填滿所在轉輪');if(!gameAudio)beep(520,.2,'triangle');
 if(hero)await tween(s.burst?130:effectiveQuick()?230:420,p=>{const offset=from*(1-(1-Math.pow(1-p,3)));hero.style.transform=`translateY(${offset*25}%)`;hero.dataset.offsetRows=offset;},130);
-activeVisual[ev.col]=E.clone(ev.afterColumn||result.expandedBoard?.[ev.col]||result.initialBoard[ev.col]);reel.dataset.phase='expanded';trace('NUDGE_END',{col:ev.col,board:E.clone(activeVisual[ev.col])});if(ev.hero==='warrior'&&priestRuns.has(ev.col)){const entry=priestRuns.get(ev.col);phase('priest-gather');if(await entry.fx.whenCocoon){const flash=matchMedia('(prefers-reduced-motion: reduce)').matches?80:entry.fx.rate>1?180:320;phase('priest-activate');hero?.style.setProperty('--warrior-vfx-ms',flash+'ms');hero?.classList.add('warrior-skill-flash');trace('PRIEST_WILD_FLASH_START',{col:ev.col});entry.fx.unfold();await new Promise(resolve=>setTimeout(resolve,flash));hero?.classList.remove('warrior-skill-flash');hero?.style.removeProperty('--warrior-vfx-ms');trace('PRIEST_WILD_FLASH_END',{col:ev.col});}}if(ev.hero==='cleric'&&mageRingRuns.has(ev.col))dimMageBackdrop();}
+activeVisual[ev.col]=E.clone(ev.afterColumn||result.expandedBoard?.[ev.col]||result.initialBoard[ev.col]);reel.dataset.phase='expanded';trace('NUDGE_END',{col:ev.col,board:E.clone(activeVisual[ev.col])});if(ev.hero==='warrior'&&priestRuns.has(ev.col)){const entry=priestRuns.get(ev.col);phase('priest-gather');if(await entry.fx.whenCocoon){const flash=matchMedia('(prefers-reduced-motion: reduce)').matches?80:entry.fx.rate>1?180:320;phase('priest-activate');activateWild(hero,flash);trace('PRIEST_WILD_FLASH_START',{col:ev.col});entry.fx.unfold();await new Promise(resolve=>setTimeout(resolve,flash));hero?.classList.remove('warrior-skill-flash');hero?.style.removeProperty('--warrior-vfx-ms');trace('PRIEST_WILD_FLASH_END',{col:ev.col});}}if(ev.hero==='cleric'&&mageRingRuns.has(ev.col))dimMageBackdrop();}
 else if(ev.type==='MULTIPLIER_ADD'){phase('multiplier');$('multiplier').textContent='倍率 ×'+ev.value;msg('遠征倍率 ×'+ev.value,'每位角色增加 1 · 只套用含角色 WILD 的中獎');trace('MULTIPLIER_ADD',{amount:ev.amount,value:ev.value});await wait(speed()*.4,90);}
 else if(ev.type==='SKILL_WAYS'){visualWaysFactor=ev.factor;phase('skills');$('skill-flash').hidden=true;trace('WAYS_ADD',{factor:ev.factor});const combinations=activeVisual.reduce((p,col)=>p*col.reduce((n,x)=>n+x.m,0),1);$('ways').textContent=(combinations*ev.factor).toLocaleString()+' WAYS';if(priestRuns.has(ev.col))await priestRuns.get(ev.col).fx.whenOrb;else await wait(speed()*.65,130);$('skill-flash').hidden=true;}
 else if(ev.type==='SKILL_SPLIT'||ev.type==='SKILL_CONVERT'||ev.type==='BONUS_TO_WILD'){await transformCells(ev);const factor=visualWaysFactor;$('ways').textContent=(activeVisual.reduce((p,col)=>p*col.reduce((n,x)=>n+x.m,0),1)*factor).toLocaleString()+' WAYS';}
@@ -1435,7 +1465,7 @@ $('ways').textContent=visibleWays(result).toLocaleString()+' WAYS';showSpinWin(p
 if(result.maxWinReached){msg('達到最高獎金','本次入帳 '+money(result.roundWin)+' · 同一回合累積達 15,000×，回合結束');}else if(result.roundWin){msg('贏分 '+money(result.roundWin),`${result.winEntries.length} 種中獎圖騰 · ${result.winEntries.reduce((n,e)=>n+e.ways,0)} 條有效 Ways`);if(!gameAudio){beep(660,.2);setTimeout(()=>beep(880,.2),100);}}else msg(result.bonusTriggered?'秘境之門開啟':'整裝，再次出發',result.bonusTriggered?'三個 Bonus · 獲得 '+freeEntrySpins(result)+' 次免費旋轉':'本次沒有中獎');if(result.roundWin>0){
  if(!showDirectSuper)await showRoundWin(result);
  if(award)await showBigWin(result,tier,award);
-}if(result.bonusTriggered)await playFreeGameEntry({previewOnly:fgEntryPreview,art:gateArt,fromWin:true});phase('idle');}finally{elixirs?.clear();gameAudio?.endRound();award?.dispose();clearPriestRuns();clearWarriorMagic();clearMageRings();}}
+}if(result.bonusTriggered)await playFreeGameEntry({previewOnly:fgEntryPreview,art:gateArt,fromWin:true});phase('idle');}finally{window.WildActivationFX?.clear();elixirs?.clear();gameAudio?.endRound();award?.dispose();clearPriestRuns();clearWarriorMagic();clearMageRings();}}
 // A single last step at the tree line. The gate stays at its final size.
 // Project the two sides at different distances, with a small dip as the foot lands.
 function walkOutOfForest(layer,city,duration){
@@ -1767,10 +1797,16 @@ function featureSummary(){
  if(summary.played>0)returnTimer=setTimeout(finish,FG_RESULT_AUTO_RETURN_MS);
 }
 function lockedAction(action){if(controlsLocked())return;action();persist();update();}
-$('minus').onclick=()=>lockedAction(()=>s.betIndex=Math.max(0,s.betIndex-1));$('plus').onclick=()=>lockedAction(()=>s.betIndex=Math.min(E.BETS.length-1,s.betIndex+1));
-$('bet-open').onclick=()=>{show('<h2>選擇基準下注</h2><p>22 個下注級距為原型設定，回合與免費遊戲期間鎖定。</p><div class="bet-grid">'+E.BETS.map((x,i)=>`<button class="option ${i===s.betIndex?'active':''}" data-bet="${i}">${money(x*100)}</button>`).join('')+'</div>');document.querySelectorAll('[data-bet]').forEach(b=>b.onclick=()=>lockedAction(()=>{s.betIndex=+b.dataset.bet;close();}));};
-$('contract-open').onclick=()=>{show('<h2>冒險契約</h2><p>持續啟用至關閉。標示倍數是每轉完整費用，免費遊戲不扣款。原型測試抽樣不代表正式數學。</p>'+[['none','一般冒險','每轉 1× 基準下注'],['portal','傳送契約','每轉 10× · 至少兩個 Bonus'],['hero','英雄契約','每轉 40× · 至少一個角色'],['expedition','遠征契約','每轉 80× · 保證免費入口']].map(([id,name,text])=>`<button class="option ${s.contract===id?'active':''}" data-contract="${id}"><strong>${name}</strong><br><small>${text} · ${money(bet()*({none:1,portal:10,hero:40,expedition:80}[id]))}</small></button>`).join(''));document.querySelectorAll('[data-contract]').forEach(b=>b.onclick=()=>lockedAction(()=>{s.contract=b.dataset.contract;close();}));};
-$('quick').onclick=()=>{s.quickLevel=(s.quickLevel+1)%3;s.quick=s.quickLevel>0;persist();update();};$('sound').onclick=toggleSound;
+function chooseBet(index){
+ const next=Math.max(0,Math.min(E.BETS.length-1,index));
+ if(next!==s.betIndex)gameAudio?.turn(next>s.betIndex);
+ s.betIndex=next;
+}
+$('minus').onclick=()=>lockedAction(()=>chooseBet(s.betIndex-1));
+$('plus').onclick=()=>lockedAction(()=>chooseBet(s.betIndex+1));
+$('bet-open').onclick=()=>{gameAudio?.turn(true);show('<h2>選擇基準下注</h2><p>22 個下注級距為原型設定，回合與免費遊戲期間鎖定。</p><div class="bet-grid">'+E.BETS.map((x,i)=>`<button class="option ${i===s.betIndex?'active':''}" data-bet="${i}">${money(x*100)}</button>`).join('')+'</div>');document.querySelectorAll('[data-bet]').forEach(b=>b.onclick=()=>lockedAction(()=>{chooseBet(+b.dataset.bet);close(false);}));};
+$('contract-open').onclick=()=>{gameAudio?.turn(true);show('<h2>冒險契約</h2><p>持續啟用至關閉。標示倍數是每轉完整費用，免費遊戲不扣款。原型測試抽樣不代表正式數學。</p>'+[['none','一般冒險','每轉 1× 基準下注'],['portal','傳送契約','每轉 10× · 至少兩個 Bonus'],['hero','英雄契約','每轉 40× · 至少一個角色'],['expedition','遠征契約','每轉 80× · 保證免費入口']].map(([id,name,text])=>`<button class="option ${s.contract===id?'active':''}" data-contract="${id}"><strong>${name}</strong><br><small>${text} · ${money(bet()*({none:1,portal:10,hero:40,expedition:80}[id]))}</small></button>`).join(''));document.querySelectorAll('[data-contract]').forEach(b=>b.onclick=()=>lockedAction(()=>{const old=fee();s.contract=b.dataset.contract;if(fee()!==old)gameAudio?.turn(fee()>old);close(false);}));};
+$('quick').onclick=()=>{s.quickLevel=(s.quickLevel+1)%3;s.quick=s.quickLevel>0;if(!s.fg)gameAudio?.turn(s.quick);persist();update();};$('sound').onclick=toggleSound;
 $('spin').onclick=()=>spin();
 document.addEventListener('keydown',e=>{
  if(e.code!=='Space'||e.isComposing)return;
@@ -1780,9 +1816,9 @@ document.addEventListener('keydown',e=>{
  // Space belongs to SPIN even when the last clicked control retains focus.
  e.preventDefault();spin();
 });
-$('auto-open').onclick=()=>{if(s.autoLeft>0){s.autoLeft=0;s.autoUnlimited=false;persist();update();if(!busy)route();else msg('自動停止已排程','本次已啟動回合及其免費遊戲會完成');return;}if(busy||s.fg)return;show('<h2 id="auto-title" class="auto-menu-title"><span class="auto-title-rune" aria-hidden="true">✦</span><span class="auto-title-text">Auto Play</span><span class="auto-title-flourish" aria-hidden="true"></span></h2><div class="auto-menu-energy" aria-hidden="true"></div><div id="auto-n" class="auto-scroll-options" role="group" aria-labelledby="auto-title">'+[10,50,100,200,300,'infinite'].map(n=>`<button type="button" class="auto-scroll-option" data-auto-rounds="${n}" aria-label="${n==='infinite'?'無限自動，直到手動停止':n+'次自動'}"></button>`).join('')+'</div>');GameControls.showAutoMenuEffects();document.querySelectorAll('[data-auto-rounds]').forEach(button=>button.onclick=async()=>{if(!await AutoplayMenu.confirm(button))return;s.autoUnlimited=button.dataset.autoRounds==='infinite';s.autoLeft=s.autoUnlimited?1:+button.dataset.autoRounds;s.burst=false;s.sessionWin=0;s.sessionRounds=0;close();persist();update();spin();});};
+$('auto-open').onclick=()=>{if(s.autoLeft>0){gameAudio?.turn(false);s.autoLeft=0;s.autoUnlimited=false;persist();update();if(!busy)route();else msg('自動停止已排程','本次已啟動回合及其免費遊戲會完成');return;}if(busy||s.fg)return;gameAudio?.turn(true);show('<h2 id="auto-title" class="auto-menu-title"><span class="auto-title-rune" aria-hidden="true">✦</span><span class="auto-title-text">Auto Play</span><span class="auto-title-flourish" aria-hidden="true"></span></h2><div class="auto-menu-energy" aria-hidden="true"></div><div id="auto-n" class="auto-scroll-options" role="group" aria-labelledby="auto-title">'+[10,50,100,200,300,'infinite'].map(n=>`<button type="button" class="auto-scroll-option" data-auto-rounds="${n}" aria-label="${n==='infinite'?'無限自動，直到手動停止':n+'次自動'}"></button>`).join('')+'</div>');GameControls.showAutoMenuEffects();document.querySelectorAll('[data-auto-rounds]').forEach(button=>button.onclick=async()=>{if(!await AutoplayMenu.confirm(button))return;s.autoUnlimited=button.dataset.autoRounds==='infinite';s.autoLeft=s.autoUnlimited?1:+button.dataset.autoRounds;s.burst=false;s.sessionWin=0;s.sessionRounds=0;close(false);persist();update();spin();});};
 function ruleContents(){return `<h2>遊戲說明</h2><p>5 輪 3／4／4／4／3，共 576 Ways。由最左輪連續至少三輪，相同圖騰依最長連續輪數計獎。單格 Wild 替代普通圖騰；角色填滿所在輪，只有中間三輪會出現角色與 Bonus。一般主遊戲與免費旋轉中，角色 Wild 只會在各自的輪位出現：第 2 輪聖職者（牧師）、第 3 輪戰士、第 4 輪法師。</p><p>戰士每次分裂1～6格普通圖騰，目標不足時取剩餘格；同次旋轉不重複分裂，單格視為兩個；聖職者使 Ways ×2；法師每次同化1～6格普通圖騰，全部變成同一種類。三 Bonus 進 ${E.INITIAL_FREE_SPINS} 次免費旋轉；不足三個且最終有中獎時轉單格 Wild；沒有中獎則保留水晶。FG 角色增加倍率，僅含角色的中獎套用；聖靈藥水只在免費遊戲出現，五輪皆有機會。每瓶增加 1 回，多瓶可累加。藥水與職業 WILD 不會停在同一輪。兩者同回出現時，先收完藥水，再啟動職業 WILD。</p><table class="pay-table"><thead><tr><th>圖騰</th><th>3 輪</th><th>4 輪</th><th>5 輪</th></tr></thead><tbody>${['chest','shield','crystal','potion','book','A','K','Q','J','T'].map(id=>`<tr><td>${NAMES[id]}</td>${E.PAY[id].map(x=>`<td>${x}×</td>`).join('')}</tr>`).join('')}</tbody></table><p>賠率是基準下注的一條 Way 基礎值，乘有效 Ways。皮革魔法書五輪已確認使用 1.5×；其他賠率仍以目前企劃表計算。戒指未加入。同一付費回合（含其免費遊戲）累積最高15,000×基準下注，達上限即結束。本展示版按權重抽取整局獎項與對應盤面。技能和免費旋轉在付費局開始時一併決定，轉輪依序顯示結果。契約各自抽選，指定情境只供測試。使用虛擬點數，機率與 RTP 未校準。</p>`;}
-function rules(fromMenu=false){show((fromMenu?'<button type="button" id="menu-back" class="menu-info-back">‹ MENU</button>':'')+ruleContents());if(fromMenu){$('modal').classList.add('game-info');$('menu-back').onclick=openMenu;GameControls.sync();}}
+function rules(fromMenu=false){show((fromMenu?'<button type="button" id="menu-back" class="menu-info-back">‹ MENU</button>':'')+ruleContents());if(fromMenu){$('modal').classList.add('game-info');$('menu-back').onclick=()=>{gameAudio?.turn(false);openMenu();};GameControls.sync();}}
 function oddsContents(){
  const groups=[['objects',['chest','crystal','shield','book','potion']],['letters',['A','K','Q','J','T']]];
  const entry=id=>`<article class="odds-entry" data-symbol="${id}" aria-label="${NAMES[id]}"><span class="odds-symbol" aria-hidden="true">${symbol({id})}</span><div class="odds-payouts">${[5,4,3].map(reels=>`<div class="odds-pay" data-reels="${reels}" data-rate="${E.PAY[id][reels-3]}"><span class="odds-count">${reels}</span><span class="odds-rate">${E.PAY[id][reels-3]}×</span></div>`).join('')}</div></article>`;
@@ -1801,16 +1837,16 @@ function setRuleSheet(open,kind=$('menu-rules')?.dataset.sheetKind||'rules'){
   if(previous!==kind){sheet.dataset.sheetKind=kind;RulePages.setContent(kind==='odds'?oddsContents():ruleContents());}
   $('rule-sheet-title').textContent=kind==='odds'?'ODDS':'GAME RULE';$('rule-sheet-close').setAttribute('aria-label',kind==='odds'?'Close odds':'Close game rules');
  }
+ if(open===sheet.hidden||switching)gameAudio?.turn(open);
  sheet.hidden=!open;
  if(open){GameControls.sync();RulePages.show();RuleSheetMotion.play(sheet,button,source,{keepDismissal:switching});$(kind==='odds'?'rule-sheet-copy':'rule-sheet-title').focus({preventScroll:true});}
  else button.focus({preventScroll:true});
 }
-function lastRound(){if(!s.lastResult){show('<h2>回合明細</h2><p>尚未完成旋轉。</p>');return;}const r=s.lastResult;const note=r.outcome?`加權展示 · ${r.outcome.id} · 第 ${r.outcome.index+1} 手`:(r.mathProfile==='test-scenario-or-contract'?'指定情境／舊契約':'排列帶測試／舊回合');show(`<h2>回合明細</h2><p>${note}<br><span style="overflow-wrap:anywhere">${r.roundId}</span> · ${r.mode==='free'?'免費旋轉':'主遊戲'}<br>基準下注 ${money(r.betCents)} · 技能後組合 ${r.ways} Ways</p><ul class="entry-list">${r.winEntries.map(e=>`<li>${NAMES[e.symbolId]} ${e.reels}輪 · ${e.ways} Ways<br>普通 ${e.plainWays} Ways／角色 ${e.heroWays} Ways · Ways加成 ×${e.waysFactor} · 角色倍率 ×${e.multiplier}<br>贏分 ${money(e.win)}${e.capAdjustment?' · 上限截斷前 '+money(e.rawWin):''}</li>`).join('')||'<li>沒有中獎組合</li>'}</ul><div class="amount-row"><span>本回合贏分</span><strong>${money(r.roundWin)}</strong></div><button class="primary" id="download-round">下載結果 JSON</button>`);$('download-round').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=r.roundId+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);};}
+function lastRound(){gameAudio?.turn(true);if(!s.lastResult){show('<h2>回合明細</h2><p>尚未完成旋轉。</p>');return;}const r=s.lastResult;const note=r.outcome?`加權展示 · ${r.outcome.id} · 第 ${r.outcome.index+1} 手`:(r.mathProfile==='test-scenario-or-contract'?'指定情境／舊契約':'排列帶測試／舊回合');show(`<h2>回合明細</h2><p>${note}<br><span style="overflow-wrap:anywhere">${r.roundId}</span> · ${r.mode==='free'?'免費旋轉':'主遊戲'}<br>基準下注 ${money(r.betCents)} · 技能後組合 ${r.ways} Ways</p><ul class="entry-list">${r.winEntries.map(e=>`<li>${NAMES[e.symbolId]} ${e.reels}輪 · ${e.ways} Ways<br>普通 ${e.plainWays} Ways／角色 ${e.heroWays} Ways · Ways加成 ×${e.waysFactor} · 角色倍率 ×${e.multiplier}<br>贏分 ${money(e.win)}${e.capAdjustment?' · 上限截斷前 '+money(e.rawWin):''}</li>`).join('')||'<li>沒有中獎組合</li>'}</ul><div class="amount-row"><span>本回合贏分</span><strong>${money(r.roundWin)}</strong></div><button class="primary" id="download-round">下載結果 JSON</button>`);$('download-round').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=r.roundId+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);};}
 function syncMenuSound(){const button=$('menu-sound');if(!button)return;button.setAttribute('aria-pressed',String(s.sound));button.setAttribute('aria-label',s.sound?'關閉音效':'開啟音效');$('menu-sound-state').textContent=s.sound?'ON':'OFF';}
 function toggleSound(){
  s.sound=!s.sound;persist();update();
- if(gameAudio&&!s.offer&&!s.summary){gameAudio.unlock();if(s.sound)gameAudio.play('switch');}
- else beep();
+ if(s.sound&&!s.offer&&!s.summary)gameAudio?.unlock();
 }
 function openMenu(){
  RulePages.destroy();
@@ -1821,7 +1857,7 @@ function openMenu(){
  $('rule-sheet-close').onclick=()=>setRuleSheet(false);
  $('show-odds').onclick=()=>setRuleSheet($('menu-rules').hidden||$('menu-rules').dataset.sheetKind!=='odds','odds');
 }
-$('menu').onclick=()=>lockedAction(openMenu);
+$('menu').onclick=()=>lockedAction(()=>{gameAudio?.turn(true);openMenu();});
 document.querySelectorAll('[data-ui]').forEach(el=>el.innerHTML=uiArt(el.dataset.ui));
 $('menu-art').innerHTML=uiArt('menu');$('ledger-art').innerHTML=uiArt('ledger');
 $('hint-portraits').innerHTML=HERO_DISPLAY_ORDER.map(h=>`<div class="hint-portrait" title="${HERONAME[h]} · ${SKILLS[h]}">${uiArt('portrait-'+HERO_ART[h])}</div>`).join('');

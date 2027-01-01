@@ -3,7 +3,7 @@
 const REV='20261113-priest-wind-timing',runs=new Set();let wind,wings,raf=0,back,front,root,contexts,lastPaint=-Infinity;
 function source(url){const f=document.createElement('iframe');f.className='priest-fx-source';f.tabIndex=-1;f.setAttribute('aria-hidden','true');f.style.cssText='position:fixed;left:-15000px;top:0;width:1100px;height:1100px;visibility:hidden;border:0;pointer-events:none';f.src=url;document.body.append(f);return f;}
 const windFrame=source('./docs/game_design/priest_wind_cocoon_preview/index.html?windOnly=1&windOriginal=1&accelerate=1&cocoonIn=1&fixedWind=1&closedEdge=legacy&controlled=1&runtime=1&v='+REV);
-const wingFrame=source('./docs/game_design/priest_wings_preview/elegant_storyboard/animatic.html?sequence=1&payoutFlight=1&cocoonFloat=1&closedEdge=legacy&controlled=1&runtime=1&v='+REV);
+const wingFrame=source('./docs/game_design/priest_wings_preview/elegant_storyboard/animatic.html?sequence=1&wingLayers=1&payoutFlight=1&cocoonFloat=1&closedEdge=legacy&controlled=1&runtime=1&v='+REV);
 const ready=(async()=>{const deadline=performance.now()+20000;while(performance.now()<deadline){wind=windFrame.contentWindow?.WindCocoonPreview;wings=wingFrame.contentWindow?.WingAnimatic;if(wind?.getState().ready&&wings?.getState().ready){wind.pause();wings.pause();return true;}await new Promise(r=>setTimeout(r,40));}console.warn('Priest artwork unavailable; retaining normal award');return false;})();
 const GATHER_MS=900,SOURCE_GATHER_MS=1500,SCATTER_MS=320,SOURCE_SCATTER_MS=400;
 // Compress gathering and scattering separately; retain the original idle float speed.
