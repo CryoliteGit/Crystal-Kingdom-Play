@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1024" width="1536" height="1024">
-<title>BIG WIN inward-curved blue payout mask, center opaque and sides fading out</title>
-<defs><linearGradient id="payout-fade" gradientUnits="userSpaceOnUse" x1="94" y1="711" x2="1442" y2="711">
-<stop offset="0" stop-color="white" stop-opacity="0"/><stop offset=".2" stop-color="white"/><stop offset=".8" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/>
-</linearGradient></defs>
-<rect width="1536" height="598" fill="white"/>
-<path d="M94 598 Q228.4 711 94 824 H1442 Q1307.6 711 1442 598Z" fill="url(#payout-fade)"/>
-<rect y="824" width="1536" height="200" fill="white"/>
-</svg>

@@ -28,14 +28,14 @@ const samplePaths={
  featureWin:'../../assets/audio/SE_FeaRing.flac?v=20261217-92d3aab7ae59',
  featureFog:'../../assets/audio/SE_DarkFog.flac?v=20261218-fa006ceb1306',
  featureEntryCue:'../../assets/audio/SE_SwordUns_01.flac?v=20261217-ac1583e15e18',
- featureDrum:'../../assets/audio/ME_EpicWin_02.flac?v=20261231-8ced8b3aa4a5',
+ featureDrum:'../../assets/audio/ME_EpicWin_02.flac?v=20261218-8ced8b3aa4a5',
  featureStart:'../../assets/audio/SE_WolfHowling.flac?v=20261217-3d75ee203adf',
  featureGlass:'../../assets/audio/SE_GlassBreak.flac?v=20261228-da4d0126f5cd',
  elixirLand:'../../assets/audio/SE_Retrigger.flac?v=20261220-953a9fdb8e1c',
  elixirFly:'../../assets/audio/SE_FreeFea_01.mp3?v=20261220-bf80bf4cea90',
  elixirCredit:'../../assets/audio/SE_FreeFea_02.flac?v=20261220-57fd659bdc7f',
  featureEnd:'../../assets/audio/ME_FG_END_01.flac?v=20261217-bde02ff94297',
- wildChange:'../../assets/audio/SE_WildChange.flac?v=20261214-9ebb16d4d117',
+ wildChange:'../../assets/audio/SE_WildChange.flac?v=20270101-fa3cd40e62e0',
  listen:'../../assets/audio/ME_Anticipation.flac?v=20261212-030ff3cec442',
  city:'../../assets/audio/BGM_Main_01.flac?v=20261215-865653ac8ee2',
  free:'../../assets/audio/BGM_Free_01.flac?v=20261216-ddc33b23d4ad',
@@ -142,8 +142,10 @@ const megaSamples=['mega01','mega02','mega03','mega04','mega05','megaVoc'];
 const wildChangeTracks=new Set();
 const featureWinTracks=new Set();
 const swordTracks=new Set(),mageTracks=new Set(),blessingTracks=new Set();
-// Window visibility does not pause audio; SOUND owns playback.
-const present=()=>Boolean(context&&enabled);
+let windowInactive=false,pageAway=false,pageFrozen=false,windowAudioPaused=false;
+const backgrounded=()=>document.hidden||windowInactive||pageAway||pageFrozen;
+// Visibility pauses playback without changing the saved SOUND preference.
+const present=()=>Boolean(context&&enabled&&!backgrounded());
 const audible=()=>present()&&mode!==null;
 function fade(parameter,value,seconds=.04,time=context.currentTime){
  parameter.cancelScheduledValues(time);
@@ -309,6 +311,7 @@ function syncLoop(key,when){
 function setLoop(key,name,level,speed=1,when){wantedLoops.set(key,{name,level,speed});syncLoop(key,when);if(key==='listen')syncMusic();}
 function clearLoop(key){const wasListening=key==='listen'&&wantedLoops.has(key);wantedLoops.delete(key);syncLoop(key);if(wasListening)syncMusic();}
 function syncMusic(){
+ if(!present()){clearLoop('music');return;}
  const name=bgmForMode[mode];
  let musicStartAt;
  if(featureEndTrack){
@@ -341,7 +344,10 @@ function syncMusic(){
 }
 function syncBackground(){
  if(!context)return;
- fade(master.gain,present() ? masterLevel : 0);
+ if(backgrounded()){
+  master.gain.cancelScheduledValues(context.currentTime);
+  master.gain.value=0;
+ }else fade(master.gain,present() ? masterLevel : 0);
  syncMusic();
  if(mode==='main')setLoop('ambience','town',.13);
  else clearLoop('ambience');
@@ -349,7 +355,31 @@ function syncBackground(){
 }
 function syncWindowAudio(){
  syncBackground();
- if(present()&&!document.hidden&&document.hasFocus()&&context.state!=='running')context.resume().catch(()=>{});
+ if(!context)return;
+ if(backgrounded()){
+  // Do not rely on a fade timer: a locked WebView may stop scheduling JS.
+  master.gain.cancelScheduledValues(context.currentTime);
+  master.gain.value=0;
+  master.gain.setValueAtTime(0,context.currentTime);
+  if(!windowAudioPaused){
+   windowAudioPaused=true;
+   // One-shot cues belong to the visible animation; never replay stale cues.
+   for(const source of voices)source.stop();
+   voices.clear();
+   for(const tracks of [awardVoiceTracks,ordinaryWinTracks,awardLayers,wildChangeTracks,featureWinTracks,swordTracks,mageTracks,blessingTracks,featureEntryCueTracks,featureStartTracks])tracks.clear();
+   reportTrack=awardTrack=featureEndTrack=featureStartTrack=null;
+   featureStartPending=featureWinPending=featurePreviewPending=false;
+   awardVoiceEnd=0;
+  }
+  if(context.state!=='suspended'&&context.state!=='closed')context.suspend().then(()=>{
+   if(!backgrounded()&&enabled)syncWindowAudio();
+  }).catch(()=>{});
+ }else{
+  windowAudioPaused=false;
+  if(enabled&&context.state!=='running'&&context.state!=='closed')context.resume().then(()=>{
+   if(backgrounded())syncWindowAudio();
+  }).catch(()=>{});
+ }
 }
 function setState(sound,nextMode,level=0){
  nextMode=nextMode===true?'main':nextMode||null;
@@ -372,7 +402,7 @@ function startFree(sound,level){
  unlock();
 }
 function unlock(){
- if(!enabled||document.hidden)return;
+ if(!enabled||backgrounded())return;
  const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;
  try{
   if(!context){
@@ -385,7 +415,7 @@ function unlock(){
    for(const [name,path] of Object.entries(samplePaths))loadSample(name,path);
    syncBackground();
   }
-  if(context.state!=='running')context.resume().catch(()=>{});
+  syncWindowAudio();
  }catch(error){console.warn('Temporary game audio unavailable',error);}
 }
 function play(cue,amount=1,minInterval=0){
@@ -775,8 +805,13 @@ function endRound(){featurePreviewPending=false;stopReportTrack();endAward(award
 
 document.addEventListener('pointerdown',unlock,{capture:true,passive:true});
 document.addEventListener('keydown',unlock,{capture:true,passive:true});
-document.addEventListener('visibilitychange',syncWindowAudio);
-window.addEventListener('focus',syncWindowAudio);
+document.addEventListener('visibilitychange',()=>{windowInactive=document.hidden;syncWindowAudio();});
+window.addEventListener('blur',()=>{windowInactive=true;syncWindowAudio();});
+window.addEventListener('focus',()=>{windowInactive=false;syncWindowAudio();});
+window.addEventListener('pagehide',()=>{pageAway=true;syncWindowAudio();});
+window.addEventListener('pageshow',()=>{pageAway=false;syncWindowAudio();});
+document.addEventListener('freeze',()=>{pageFrozen=true;syncWindowAudio();});
+document.addEventListener('resume',()=>{pageFrozen=false;syncWindowAudio();});
 document.addEventListener('click',event=>{
  const button=event.target.closest('button');
  if(!button||button.disabled||event.defaultPrevented)return;

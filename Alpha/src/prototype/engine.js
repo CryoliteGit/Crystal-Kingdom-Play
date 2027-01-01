@@ -4,6 +4,8 @@ const ROWS=[3,4,4,4,3], NORMAL=['shield','potion','chest','crystal','book','A','
 const PAY={chest:[.5,1,3.5],potion:[.4,.8,2.25],shield:[.4,.8,2],crystal:[.25,.6,1.75],book:[.25,.6,1.5],A:[.15,.45,1],K:[.15,.45,1],Q:[.1,.4,.9],J:[.1,.4,.9],T:[.1,.4,.9]};
 const BETS=[1,2,3,4,5,6,8,10,15,20,25,30,40,50,60,80,100,150,200,300,500,1000];
 const HEROES=['warrior','mage','cleric'],MAX_WIN_MULTIPLIER=15000,INITIAL_FREE_SPINS=10;
+// Stable skill IDs for reels 2–4: priest (ways), warrior (split), mage (convert).
+const REEL_HEROES=Object.freeze([...HEROES]);
 const clone=x=>JSON.parse(JSON.stringify(x));
 function rng(seed){let t=seed>>>0;const next=()=>{t=(t+0x6D2B79F5)>>>0;let a=Math.imul(t^(t>>>15),1|t);a^=a+Math.imul(a^(a>>>7),61|a);return((a^(a>>>14))>>>0)/4294967296};next.seed=()=>t;return next;}
 function cell(id,hero=null){return{id,m:1,hero};}
@@ -17,24 +19,15 @@ if(mode==='base'&&contract==='portal'){for(const c of shuffle([1,2,3],r).slice(0
 const seen=new Set();for(let c=1;c<=3;c++){let hero=b[c][0].hero;if(!hero)continue;if(seen.has(hero)){const available=HEROES.filter(type=>!seen.has(type));hero=available[Math.floor(r()*available.length)];fillHero(b,c,hero);}seen.add(hero);}
 return b;}
 
-// Initial physical stops are uniform. Duplicate heroes are reselected before commitment.
+// Natural WILD professions are encoded in the physical strips.
 function stripWindow(mode,col,index){const strip=global.ReelStrips[mode][col],length=strip.length;index=((index%length)+length)%length;
 const tokens=Array.from({length:ROWS[col]},(_,j)=>strip[(index+j)%length]);const found=tokens.findIndex(x=>x>=11&&x<=13);let hero=null,offsetRows=0;
 if(found>=0){if(tokens.includes(14))throw Error('Elixir overlaps a profession WILD on reel '+(col+1));const token=tokens[found];hero=HEROES[token-11];let start=index+found;while(strip[((start-1)%length+length)%length]===token)start--;offsetRows=start-index;}
 const cells=tokens.map(x=>x<10?cell(NORMAL[x]):x===10?cell('bonus'):x===14?cell('extra'):cell('wild',HEROES[x-11]));
 return{col:cells,stop:{col,hero,offsetRows,stopIndex:index,length,alignedStopIndex:(index+offsetRows+length)%length}};}
-const heroStopCache=new WeakMap();
-function unusedHeroStop(r,mode,col,seen){
- const strip=global.ReelStrips[mode][col];let groups=heroStopCache.get(strip);
- if(!groups){groups=HEROES.map(()=>[]);for(let index=0;index<strip.length;index++)for(let row=0;row<ROWS[col];row++){const token=strip[(index+row)%strip.length];if(token>=11&&token<=13){groups[token-11].push(index);break;}}heroStopCache.set(strip,groups);}
- const available=groups.flatMap((indices,i)=>seen.has(HEROES[i])?[]:indices);
- if(!available.length)throw Error('No unused long WILD profession on reel '+col);
- return stripWindow(mode,col,available[Math.floor(r()*available.length)]);
-}
 function sampleStrips(r,mode){if(!global.ReelStrips)throw Error('Missing fixed reel strips');const initialBoard=[],expandedBoard=[],reelStops=[];
-// Draw all five stops first, preserving the hero-reel count and positions for this seed.
-const windows=ROWS.map((_,col)=>stripWindow(mode,col,Math.floor(r()*global.ReelStrips[mode][col].length))),seen=new Set();
-for(let c=0;c<5;c++){let w=windows[c];if(w.stop.hero&&seen.has(w.stop.hero))w=unusedHeroStop(r,mode,c,seen);if(w.stop.hero)seen.add(w.stop.hero);initialBoard.push(w.col);reelStops.push(w.stop);expandedBoard.push(w.stop.hero?Array.from({length:4},()=>cell('wild',w.stop.hero)):clone(w.col));}
+for(let c=0;c<ROWS.length;c++){const w=stripWindow(mode,c,Math.floor(r()*global.ReelStrips[mode][c].length));
+initialBoard.push(w.col);reelStops.push(w.stop);expandedBoard.push(w.stop.hero?Array.from({length:4},()=>cell('wild',w.stop.hero)):clone(w.col));}
 return{initialBoard,expandedBoard,reelStops};}
 
 function evaluate(board,betCents,multiplier=1,waysFactor=1){const entries=[];
@@ -45,7 +38,7 @@ const plainWin=Math.round(betCents*rate*plainWays*waysFactor),heroWin=Math.round
 entries.push({symbolId:id,reels:len,ways:totalWays,plainWays,heroWays,rate,waysFactor,multiplier:heroWays?multiplier:1,plainWin,heroWin,win:plainWin+heroWin,positions});}
 return entries;}
 function resolve(options){const {seed,betCents,mode='base',contract='none',fgMultiplier=1,limitRemainingCents=betCents*MAX_WIN_MULTIPLIER}=options,r=rng(seed);
-const natural=mode==='free'||contract==='none';
+const natural=(mode==='free'||contract==='none');
 const sampled=natural?sampleStrips(r,mode):null;
 const initial=sampled?sampled.expandedBoard:makeBoard(r,mode,contract);
 const events=[],heroes=[],elixirs=[];
@@ -82,6 +75,6 @@ const rawEntries=evaluate(board,betCents,multiplier,waysFactor),uncappedRoundWin
 // A zero-pay result keeps its crystals; only winning rounds commit the conversion.
 if(win===0){const conversionIndex=events.findIndex(event=>event.type==='BONUS_TO_WILD');if(conversionIndex>=0){board=clone(events[conversionIndex].beforeBoard);events.splice(conversionIndex,1);}}
 events.push({type:'WIN_SHOW',amount:win});if(maxWinReached)events.push({type:'MAX_WIN_REACHED',limit:betCents*MAX_WIN_MULTIPLIER,paid:win});if(trigger&&!maxWinReached)events.push({type:'BONUS_ENTER',spins:INITIAL_FREE_SPINS});
-r();return{roundId:'R-'+seed+'-'+mode,mode,betCents,mathProfile:sampled?global.ReelStrips.profile+'-unique-heroes':'test-scenario-or-contract',stripMode:sampled?mode:null,initialBoard:stoppedBoard,expandedBoard:initial,reelStops,finalBoard:board,orderedEvents:events,winEntries:entries,roundWin:win,uncappedRoundWin,maxWinReached,limitRemainingCents,bonusTriggered:trigger&&!maxWinReached,extraSpins:extra,multiplier,ways,waysFactor,heroes,nextSeed:r.seed()};}
-global.SlotEngine={ROWS,NORMAL,PAY,BETS,HEROES,MAX_WIN_MULTIPLIER,INITIAL_FREE_SPINS,clone,rng,cell,resolve,evaluate,stripWindow,sampleStrips};
+r();return{roundId:'R-'+seed+'-'+mode,mode,betCents,mathProfile:sampled?global.ReelStrips.profile:'test-scenario-or-contract',stripMode:sampled?mode:null,initialBoard:stoppedBoard,expandedBoard:initial,reelStops,finalBoard:board,orderedEvents:events,winEntries:entries,roundWin:win,uncappedRoundWin,maxWinReached,limitRemainingCents,bonusTriggered:trigger&&!maxWinReached,extraSpins:extra,multiplier,ways,waysFactor,heroes,nextSeed:r.seed()};}
+global.SlotEngine={ROWS,NORMAL,PAY,BETS,HEROES,REEL_HEROES,MAX_WIN_MULTIPLIER,INITIAL_FREE_SPINS,clone,rng,cell,resolve,evaluate,stripWindow,sampleStrips};
 })(globalThis);

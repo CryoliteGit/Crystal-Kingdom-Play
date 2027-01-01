@@ -1,8 +1,8 @@
 /* Shared neutral-glass renderer and warrior event overlay. Visuals only; no engine RNG. */
 (()=>{'use strict';
-function drawMagicCircle(ctx,resolution,cx,cy,strength){
+function drawMagicCircle(ctx,resolution,cx,cy,strength,angle=0){
  if(strength<=0)return;
- ctx.save();ctx.translate(cx,cy);ctx.scale(1.4,1.4);ctx.globalCompositeOperation='screen';ctx.globalAlpha=strength;
+ ctx.save();ctx.translate(cx,cy);ctx.rotate(angle);ctx.scale(1.4,1.4);ctx.globalCompositeOperation='screen';ctx.globalAlpha=strength;
  const glow=ctx.createRadialGradient(0,0,40,0,0,137);glow.addColorStop(0,'rgba(255,24,40,.015)');glow.addColorStop(.65,'rgba(255,24,40,.10)');glow.addColorStop(.85,'rgba(255,48,60,.19)');glow.addColorStop(1,'rgba(255,24,40,0)');ctx.fillStyle=glow;ctx.fillRect(-140,-140,280,280);
  ctx.shadowColor='#ff2638';ctx.shadowBlur=9*resolution;ctx.strokeStyle='rgba(255,80,90,.94)';ctx.lineWidth=2.4;
  for(const r of [120,108]){ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.stroke();}
@@ -160,7 +160,7 @@ function prepareMagic({targets,cellFor,summonMs,seed,reduced=false,onEvent=()=>{
   const stage=burstAt===null?'magic':'burst';
   if(stage==='magic'){
    const rise=reduced?1:Math.min(1,age/(summonMs*.25));
-   drawMagicCircle(paint,resolution,center,center,rise*rise*(3-2*rise));
+   drawMagicCircle(paint,resolution,center,center,rise*rise*(3-2*rise),reduced?0:age*.00028);
   }else{
    const elapsed=age-burstAt;
    if(elapsed>=burstMs){onEvent('burst_end');dispose();return;}

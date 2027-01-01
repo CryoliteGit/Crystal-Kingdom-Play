@@ -19,7 +19,7 @@
     radius: 230 * stoneScale,
   };
   const dial = {x: plate.width * .7789, y: plate.height * .6383, radius: plate.width * .07775};
-  const glowMs = 220;
+  const riseMs = 160, flashMs = 60, glowMs = riseMs + flashMs;
   const clamp = value => Math.min(1, Math.max(0, value));
 
   async function loadArt() {
@@ -116,7 +116,7 @@
       return patch;
     }
 
-    // Fill the whole face on arrival. Only the halo extends past the rim.
+    // Fill from the bottom, then flash the full face once before the next bottle.
     function paintDialLight(age, printedTen) {
       if (reduced.matches || age >= (gained ? glowMs : 270)) return;
       const {x, y, radius: r} = dial;
@@ -134,24 +134,28 @@
         context.fillStyle = red;
         context.fill();
       } else {
-        // Bottles arrive 240 ms apart. Each gets one full flash and a clean cut to black.
-        const blue = context.createLinearGradient(0, -r, 0, r);
+        const top = r - 2 * r * clamp(age / riseMs);
+        const blue = context.createLinearGradient(0, top, 0, top + 2 * r);
         blue.addColorStop(0, '#79eeff');
         blue.addColorStop(.07, '#159fff');
         blue.addColorStop(.45, '#075acb');
         blue.addColorStop(1, '#11287a');
+        context.save();
+        context.clip();
         context.fillStyle = blue;
-        context.fill();
-        const glow = context.createRadialGradient(0, 0, 0, 0, 0, r * 1.42);
-        glow.addColorStop(0, '#36acff15');
-        glow.addColorStop(.56, '#169cff59');
-        glow.addColorStop(.7, '#8cefffed');
-        glow.addColorStop(1, '#138bff00');
-        const crest = 55;
-        const intensity = age < crest ? age / crest : (glowMs - age) / (glowMs - crest);
-        context.globalAlpha = .3 + .7 * intensity;
-        context.fillStyle = glow;
-        context.fillRect(-1.42*r, -1.42*r, 2.84*r, 2.84*r);
+        context.fillRect(-r, top, 2 * r, r - top);
+        context.restore();
+        if (age >= riseMs) {
+          const glow = context.createRadialGradient(0, 0, 0, 0, 0, r * 1.42);
+          glow.addColorStop(0, '#36acff15');
+          glow.addColorStop(.56, '#169cff59');
+          glow.addColorStop(.7, '#8cefffed');
+          glow.addColorStop(1, '#138bff00');
+          const progress = (age - riseMs) / flashMs;
+          context.globalAlpha = .3 + .7 * Math.sin(Math.PI * progress);
+          context.fillStyle = glow;
+          context.fillRect(-1.42*r, -1.42*r, 2.84*r, 2.84*r);
+        }
       }
       context.restore();
       if (printedTen && images.ten) context.drawImage(images.ten, 759, 202);
@@ -348,5 +352,5 @@
     return {update, whenEntryComplete, dialCenter: {x: dial.x / plate.width, y: dial.y / plate.height}};
   }
 
-  globalThis.GameFGCounter = {mount, brazierAtlas: art.braziers};
+  globalThis.GameFGCounter = {mount, brazierAtlas: new URL(art.braziers,document.baseURI).href};
 })();
