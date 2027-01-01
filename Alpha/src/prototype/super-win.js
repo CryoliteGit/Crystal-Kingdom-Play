@@ -13,7 +13,20 @@ const rubyArtwork=decode(rubyURL).catch(()=>null);
 const coinArtwork=window.BigWinFX?.createCoinTexture?.().catch(()=>null);
 const ready=artwork.then(assets=>assets.title??assets);
 const boardShine=window.BigWinFX?.boardShine;
-const shineMask=artwork.then(({title})=>title&&boardShine?.prepareMetalMask(title,{excludeRows:[530,606],goldOnly:true})).catch(()=>null);
+// Source artwork is 1536 x 1024. Center the digits between the inward gem tips (697 and 851).
+const payoutCenter=774,railOffset=16;
+const rails=[[606,payoutCenter,-railOffset],[payoutCenter,1024,railOffset]];
+const payoutPath='M80 '+(660-railOffset)+'Q190 777.5 80 '+(895+railOffset)+'H1456Q1346 777.5 1456 '+(660-railOffset)+'Z';
+const shineMask=artwork.then(({title})=>{
+ if(!title||!boardShine)return null;
+ // Build the half-size mask once, using the same slices as the visible trim.
+ const canvas=document.createElement('canvas');canvas.width=768;canvas.height=512;
+ const ctx=canvas.getContext('2d');
+ for(const [top,bottom,dy] of [[0,530,0],...rails]){
+  ctx.drawImage(title,0,top,1536,bottom-top,0,(top+dy)/2,768,(bottom-top)/2);
+ }
+ return boardShine.prepareMetalMask(canvas,{goldOnly:true});
+}).catch(()=>null);
 const entryMs=450,peakOffset=2/3;
 const impactMs=entryMs*peakOffset,countDurationMs=1500,countEndMs=impactMs+countDurationMs;
 const postCountDurationMs=4000,exitDurationMs=300,exitStartMs=countEndMs+postCountDurationMs,duration=exitStartMs+exitDurationMs;
@@ -449,7 +462,7 @@ async function mount(host,amountCents,options={}){
  const format=cents=>(cents/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
  try{
   host.classList.add('g01-super-award');
-  host.innerHTML='<span class="super-fire-host" aria-hidden="true"></span><svg class="super-payout" viewBox="0 0 1536 1024" aria-hidden="true"><defs><linearGradient id="'+key+'-color" x2="0" y2="1"><stop stop-color="#500c13"/><stop offset=".5" stop-color="#23060b"/><stop offset="1" stop-color="#400910"/></linearGradient><linearGradient id="'+key+'-fade" gradientUnits="userSpaceOnUse" x1="80" x2="1456"><stop stop-color="white" stop-opacity="0"/><stop offset=".2" stop-color="white"/><stop offset=".8" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient><mask id="'+key+'-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="1536" height="1024"><path d="M80 660Q190 777.5 80 895H1456Q1346 777.5 1456 660Z" fill="url(#'+key+'-fade)"/></mask></defs><path d="M80 660Q190 777.5 80 895H1456Q1346 777.5 1456 660Z" fill="url(#'+key+'-color)" mask="url(#'+key+'-mask)"/></svg>';
+  host.innerHTML='<span class="super-fire-host" aria-hidden="true"></span><svg class="super-payout" viewBox="0 0 1536 1024" aria-hidden="true"><defs><linearGradient id="'+key+'-color" x2="0" y2="1"><stop stop-color="#500c13"/><stop offset=".5" stop-color="#23060b"/><stop offset="1" stop-color="#400910"/></linearGradient><linearGradient id="'+key+'-fade" gradientUnits="userSpaceOnUse" x1="80" x2="1456"><stop stop-color="white" stop-opacity="0"/><stop offset=".2" stop-color="white"/><stop offset=".8" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient><mask id="'+key+'-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="1536" height="1024"><path d="'+payoutPath+'" fill="url(#'+key+'-fade)"/></mask></defs><path d="'+payoutPath+'" fill="url(#'+key+'-color)" mask="url(#'+key+'-mask)"/></svg>';
   const sword=assets.sword.cloneNode();sword.className='super-falling-sword';sword.alt='';host.prepend(sword);
   const ruby=rubyArt?.cloneNode();
   if(ruby){ruby.className='super-ruby-formation';ruby.alt='';ruby.setAttribute('aria-hidden','true');sword.before(ruby);}
@@ -471,13 +484,18 @@ async function mount(host,amountCents,options={}){
   const backing=assets.backing.cloneNode();backing.className='super-rock-backing';backing.alt='';backing.setAttribute('aria-hidden','true');host.append(backing);
   const picture=assets.title.cloneNode();picture.className='super-title super-rock-body';picture.alt='';picture.setAttribute('aria-hidden','true');host.append(picture);
   const letters=assets.title.cloneNode();letters.className='super-title super-rock-letters';letters.alt='SUPER WIN';host.append(letters);
-  const decor=picture.cloneNode();decor.className='super-rock-decor';host.append(decor);
+  for(const [top,bottom,dy] of rails){
+   const decor=picture.cloneNode();decor.className='super-rock-decor';
+   decor.style.clipPath='inset('+top/1024*100+'% 0 '+(1024-bottom)/1024*100+'% 0)';
+   decor.style.translate='0 '+dy/1024*100+'%';
+   host.append(decor);
+  }
   const shine=!reduced&&metalMask?rubySurface(768,512):null;
   const swordShine=shine?.ctx?createSwordShine(assets.sword):null;
   if(swordShine)sword.after(swordShine.canvas);
   let shinePainted=false;
   if(shine?.ctx){shine.canvas.className='super-board-shine';shine.canvas.setAttribute('aria-hidden','true');host.append(shine.canvas);}
-  const number=document.createElement('strong');number.className='super-amount';number.textContent='0.00';host.append(number);
+  const number=document.createElement('strong');number.className='super-amount';number.style.top=payoutCenter/1024*100+'%';number.textContent='0.00';host.append(number);
   const fireHost=host.querySelector('.super-fire-host');
   const fireOptions={mode:'bubble',smallStartRange:[2200,exitStartMs-960]};
   if(!reduced&&window.SuperEffectsWorker){
@@ -554,7 +572,7 @@ async function mount(host,amountCents,options={}){
     const railPulse=pulse>=0&&pulse<220?Math.sin(pulse/220*Math.PI)*.9:0;
     if(shinePainted)shine.ctx.clearRect(0,0,768,512);
     shinePainted=Boolean(opacity||railPulse);
-    if(shinePainted)boardShine.draw(shine.ctx,metalMask,sweep,opacity,railPulse,606,340);
+    if(shinePainted)boardShine.draw(shine.ctx,metalMask,sweep,opacity,railPulse,606-railOffset,340+2*railOffset);
     swordShine?.render(sweep,opacity);
    }
    if(countComplete&&countCompletedAt===null)countCompletedAt=now;

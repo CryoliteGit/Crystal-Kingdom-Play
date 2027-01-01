@@ -2,7 +2,7 @@
 ((root)=>{
 'use strict';
 const E=root.SlotEngine, reels=root.ReelStrips;
-const version='ck-demo-20270101-4';
+const version='ck-demo-20270101-5';
 const fees=Object.freeze({none:1,portal:10,hero:40,expedition:80});
 function check(ok,reason){if(!ok)throw Error('Outcome: '+reason);}
 

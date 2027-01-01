@@ -199,10 +199,15 @@ const wingMaster=document.createElement('canvas');wingMaster.width=W;wingMaster.
 const bodyMaster=document.createElement('canvas');bodyMaster.width=W;bodyMaster.height=H;const bc=bodyMaster.getContext('2d');
 const colorMaster=document.createElement('canvas');colorMaster.width=W;colorMaster.height=H;
 const coreMix=document.createElement('canvas');coreMix.width=W;coreMix.height=H;const mc=coreMix.getContext('2d');
-let images=[],scenes=[],coreScenes=[],assets,feathers,orb,dustSprites=[],bodyKey='',total=DURATION,ready=false,time=0,playing=!controlled&&!matchMedia('(prefers-reduced-motion: reduce)').matches,last=performance.now(),raf=0,renderCount=0;
+let scenes=[],coreScenes=[],assets,feathers,orb,dustSprites=[],bodyKey='',total=DURATION,ready=false,time=0,playing=!controlled&&!matchMedia('(prefers-reduced-motion: reduce)').matches,last=performance.now(),raf=0,renderCount=0;
 const indexAt=ms=>{let i=0;while(i<starts.length-1&&ms>=starts[i+1])i++;return i;};
 function state(){const at=orbOnly?time+2000:time,index=indexAt(at),transition=document.getElementById('transition').value;return{ready,time,sampleTime:at,orbOnly,playing,duration:total,wingDuration:DURATION,index,pose:frames[index].label,transition,renderCount,starts,wingsOpenAt:starts[starts.length-1]+(transition==='fade'?FADE:0),core:assets?.core,metrics:assets?.metrics,feathers:feathers?.state(at),bodyMotion:bodyMotionAt(at),floating,finish:finishAt(at),crossFlash:{small:smallFlashAt(at),firstPeak:starts[5]+(preflashing?44:45),secondPeak:starts[7]+44,pulses:[preflashAt(at,0),preflashAt(at,1)],firstAngle:Math.PI/4,finalAngle:.15,finalScale:twinFlash?1.35:1},absorption:{enabled:absorbing,start:absorbStart,end:absorbEnd,count:energyMotes.length,absorbed:absorptionAt(at),active:absorbing?energyMotes.filter(p=>at>p.birth&&at<p.birth+p.life).length:0},orbFinish:{text:refined?'×2':'x2',labelAlpha:labelAlphaAt(at),dustActive:goldDustAt(at).length,revealAt:orbReveal},orbScale,flashScale,output:{width:W,height:OUT_H},contrast:WingFeathers.contrast};}
-function imageAt(i,alpha){c.globalAlpha=alpha;c.drawImage(scenes[i],0,0);}
+function drawLayer(ctx,layer){
+ if(!layer)return;
+ if(!assets.sheet){ctx.drawImage(layer,0,0);return;}
+ const [x,y,w,h,left,top]=layer;
+ ctx.drawImage(assets.sheet,x,y,w,h,left,top,w,h);
+}
 function copyLayer(ctx,w,h,layer){const k=Math.min(w/layer.width,h/layer.height);ctx.drawImage(layer,(w-layer.width*k)/2,(h-layer.height*k)/2,layer.width*k,layer.height*k);}
 function copyTo(ctx,w,h){copyLayer(ctx,w,h,master);}
 function paint(){if(runtime)return;
@@ -210,7 +215,7 @@ function paint(){if(runtime)return;
  const s=state();document.getElementById('timeline').value=time;document.getElementById('pose').textContent=orbOnly?'金球漂浮・金粉閃爍':s.pose+(time>DURATION?(finishing?'・閃光／留球':'・飛羽收尾'):'');document.getElementById('time').textContent=(time/1000).toFixed(2)+' / '+(total/1000).toFixed(2)+' 秒';
  for(const b of document.querySelectorAll('[data-pose]'))b.classList.toggle('active',Number(b.dataset.pose)===s.index);
 }
-function blend(ctx,list,i,a){ctx.globalCompositeOperation='source-over';ctx.clearRect(0,0,W,H);if(a<1){ctx.globalAlpha=1-a;ctx.drawImage(list[i-1],0,0);ctx.globalCompositeOperation='lighter';ctx.globalAlpha=a;ctx.drawImage(list[i],0,0);}else{ctx.globalAlpha=1;ctx.drawImage(list[i],0,0);}ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';}
+function blend(ctx,list,i,a){ctx.globalCompositeOperation='source-over';ctx.clearRect(0,0,W,H);if(a<1){ctx.globalAlpha=1-a;drawLayer(ctx,list[i-1]);ctx.globalCompositeOperation='lighter';ctx.globalAlpha=a;drawLayer(ctx,list[i]);}else{ctx.globalAlpha=1;drawLayer(ctx,list[i]);}ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';}
 let blueCore;
 function prepareBody(i,a){
  const key=i+':'+a;
@@ -312,10 +317,30 @@ document.getElementById('play').onclick=()=>playing?pause():play();document.getE
 document.getElementById('background').onchange=e=>document.getElementById('large').dataset.background=e.target.value;
 frames.forEach((f,i)=>{const b=document.createElement('button');b.textContent=f.label.split('　')[0];b.dataset.pose=i;b.onclick=()=>seek(starts[i]+(i?FADE:0));document.getElementById('poses').append(b);});
 const observer=new ResizeObserver(()=>{if(ready)paint();});views.forEach(v=>observer.observe(v));document.addEventListener('visibilitychange',()=>last=performance.now());window.addEventListener('pagehide',()=>{observer.disconnect();cancelAnimationFrame(raf);});
-Promise.all(frames.map(async f=>{const img=new Image();img.src=f.file;await img.decode();return img;})).then(async loaded=>{
+async function loadWingLayers(){
+ const params=new URLSearchParams(location.search);
+ if(runtime&&params.get('wingLayers')==='1'&&!params.has('original')&&params.get('closedEdge')==='legacy'){
+  try{
+   const sheet=new Image();sheet.src='wing-layers.png?v=20270102-1';
+   const [data]=await Promise.all([fetch('wing-layers.json?v=20270102-1').then(r=>{
+    if(!r.ok)throw Error('Wing metadata HTTP '+r.status);
+    return r.json();
+   }),sheet.decode()]);
+   const {regions,core,metrics,width,height}=data;
+   if(sheet.naturalWidth!==width||sheet.naturalHeight!==height||regions.length!==15||
+      !core?.radius||metrics.length!==frames.length||regions.some((r,i)=>i!==9&&(!Array.isArray(r)||r.length!==6)))throw Error('Invalid wing layers');
+   const base=document.createElement('canvas');base.width=base.height=128;
+   base.getContext('2d').drawImage(sheet,...regions[14].slice(0,4),0,0,128,128);
+   // Poses 5?9 use the same unmasked core. Pose 1 has no visible core.
+   return {sheet,core,base,metrics,scenes:regions.slice(0,9),coreScenes:frames.map((_,i)=>regions[9+Math.min(i,4)])};
+  }catch(error){console.warn('Using original wing artwork',error);}
+ }
+ const images=await Promise.all(frames.map(async f=>{const img=new Image();img.src=f.file;await img.decode();return img;}));
+ return window.WingCoreAssets.prepare(images,frames,W,H);
+}
+loadWingLayers().then(async loaded=>{
  if(!runtime)await document.querySelector('.phone img').decode();
- images=loaded;
- assets=window.WingCoreAssets.prepare(images,frames,W,H);scenes=assets.scenes;coreScenes=assets.coreScenes;
+ assets=loaded;scenes=assets.scenes;coreScenes=assets.coreScenes;
  if(finishing){const source=new Image();source.src='energy-orb.webp';await source.decode();
   orb=document.createElement('canvas');orb.width=orb.height=1024;const q=orb.getContext('2d');
   // Measured luminous rim: center (627,579), radius351. Preserve the old body radius.

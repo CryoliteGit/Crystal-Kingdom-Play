@@ -6,11 +6,13 @@ const audioBase=document.currentScript?.src||document.baseURI;
 const epicAudio=window.EpicWinAudio;
 const samplePaths={
  ...epicAudio?.paths,
+ turnUp:'../../assets/audio/SE_TurnUp.wav?v=4626bb14f1d5',
+ turnDown:'../../assets/audio/SE_TurnDown.wav?v=330d6b0fceb8',
  blessing1:'../../assets/audio/SE_FeaBlessing_01.flac?v=20261227-b33797be61e8',
  blessing2:'../../assets/audio/SE_FeaBlessing_02.flac?v=20261227-6a9b5285811b',
  blessing3:'../../assets/audio/SE_FeaBlessing_03.flac?v=20261226-ade18196788c',
  blessing4:'../../assets/audio/SE_FeaBlessing_04.flac?v=20261226-011130988cf4',
- blessing5:'../../assets/audio/SE_FeaBlessing_05.flac?v=20261226-a31b63d30b5f',
+ blessing5:'../../assets/audio/SE_FeaBlessing_05.flac?v=20270102-6b49c464129b',
  blessing6:'../../assets/audio/SE_FeaBlessing_06.flac?v=20261226-c629f0407008',
  blessing7:'../../assets/audio/SE_FeaBlessing_07.flac?v=20261226-a279a8d5c593',
  mageCall:'../../assets/audio/SE_FeaLighting_01.flac?v=20261222-bda201a46209',
@@ -27,6 +29,7 @@ const samplePaths={
  swordSplit:'../../assets/audio/SE_FeaSword_06.flac?v=20261221-10a1042d97e8',
  featureWin:'../../assets/audio/SE_FeaRing.flac?v=20261217-92d3aab7ae59',
  featureFog:'../../assets/audio/SE_DarkFog.flac?v=20261218-fa006ceb1306',
+ demonVoc:'../../assets/audio/SE_DemonVoc.wav?v=20270102-c68cc0056919',
  featureEntryCue:'../../assets/audio/SE_SwordUns_01.flac?v=20261217-ac1583e15e18',
  featureDrum:'../../assets/audio/ME_EpicWin_02.flac?v=20261218-8ced8b3aa4a5',
  featureStart:'../../assets/audio/SE_WolfHowling.flac?v=20261217-3d75ee203adf',
@@ -81,8 +84,6 @@ const awardVoices={big:'bigVoc',super:'superVoc',mega:'megaVoc',epic:'epicVoc'};
 const awardLevels={bigVoc:1,big:1,superVoc:1,super:1,megaVoc:1,epicVoc:1};
 // [offset, duration, start Hz, end Hz, volume, waveform]
 const cues={
- tap:[[0,.05,510,340,.12,'triangle'],[0,.022,1900,1450,.05,'noise']],
- switch:[[0,.055,520,590,.1,'triangle'],[.038,.081,780,740,.08,'triangle']],
  reelStart:[[0,.14,135,305,.2,'triangle'],[.03,.105,1250,690,.16,'noise']],
  reelStop:[[0,.085,220,102,.21,'triangle'],[0,.05,900,380,.2,'noise']],
  crystal:[[0,.27,925,910,.11,'sine'],[.046,.18,1318,1310,.065,'triangle']],
@@ -132,6 +133,7 @@ let fadingMusic=null,freeIntro=null;
 const bgmOffsets={city:0,free:0};
 const activeLoops=new Map(),wantedLoops=new Map(),buffers=new Map(),voices=new Set(),lastPlayed=new Map();
 const samples=new Map();
+let pendingTurn=null;
 const featureEntrySamples=['featureWin','free','featureEntryCue','featureDrum'];
 const featureStartSamples=['featureStart','featureGlass'];
 const settledEntrySamples=new Set();
@@ -141,6 +143,7 @@ const awardLayers=new Set();
 const megaSamples=['mega01','mega02','mega03','mega04','mega05','megaVoc'];
 const wildChangeTracks=new Set();
 const featureWinTracks=new Set();
+let mageTailEnd=0;
 const swordTracks=new Set(),mageTracks=new Set(),blessingTracks=new Set();
 let windowInactive=false,pageAway=false,pageFrozen=false,windowAudioPaused=false;
 const backgrounded=()=>document.hidden||windowInactive||pageAway||pageFrozen;
@@ -233,6 +236,11 @@ async function loadSample(name,path){
   if(!response.ok)throw Error('HTTP '+response.status);
   const buffer=await context.decodeAudioData(await response.arrayBuffer());
   samples.set(name,name==='free'?prepareFreeMusic(buffer):buffer);
+  if(pendingTurn?.name===name){
+   const age=performance.now()-pendingTurn.at;
+   pendingTurn=null;
+   if(age<300)playSample(name,1,sfx);
+  }
  }catch(error){console.warn('Game audio sample unavailable: '+name,error);}
  finally{
   if(name==='city')cityReady=true;
@@ -337,7 +345,8 @@ function syncMusic(){
   playFeatureLayer('featureGlass',1,when,featureStartTracks);
  }
  if(name==='city'?cityReady:name==='free'&&samples.has(name)){
-  const ducked=award?.timing||awardTrack||awardLayers.size>0||wantedLoops.has('listen');
+  const ducked=award?.timing||awardTrack||wantedLoops.has('listen')||
+   [...awardLayers].some(track=>!track.megaTail);
   const sceneLevel=featureStartTrack?featureStartMusicLevel:1;
   setLoop('music',name,ducked ? .2 : sceneLevel,bgmPlaybackRate,musicStartAt);
  }else clearLoop('music');
@@ -357,6 +366,7 @@ function syncWindowAudio(){
  syncBackground();
  if(!context)return;
  if(backgrounded()){
+  pendingTurn=null;
   // Do not rely on a fade timer: a locked WebView may stop scheduling JS.
   master.gain.cancelScheduledValues(context.currentTime);
   master.gain.value=0;
@@ -390,6 +400,7 @@ function setState(sound,nextMode,level=0){
  if(!sound||nextMode!=='free-entry')featureWinPending=false;
  if(!sound||nextMode!=='main')featurePreviewPending=false;
  if(bgmForMode[nextMode]==='free'&&bgmForMode[mode]!=='free'){bgmOffsets.free=0;stopFeatureEndTrack();}
+ if(!sound)pendingTurn=null;
  enabled=sound;mode=nextMode;quick=level;
  if(!enabled||modeChanged){stopFeatureLayers(swordTracks);stopFeatureLayers(mageTracks);stopFeatureLayers(blessingTracks);stopReportTrack();stopAwardTrack();}
  if(modeChanged)clearLoop('listen');
@@ -609,9 +620,15 @@ function playMageBolt(at){
 }
 function roundEvent(type,data){
  switch(type){
-  case 'FG_GATE_MIST_START':
-   if(audible())playFeatureLayer('featureFog',1,context.currentTime,featureWinTracks);
+  case 'FG_GATE_MIST_START':{
+   if(!audible())break;
+   const at=context.currentTime;
+   playFeatureLayer('featureFog',1,at,featureWinTracks);
+   const voiceAt=at+.450;
+   const voice=playFeatureLayer('demonVoc',1,voiceAt,featureWinTracks);
+   if(voice)voice.scheduledAt=voiceAt;
    break;
+  }
   case 'FG_WIN_PULSE_START':{
    if(data.cycle!==1)break;
    if(data.previewOnly){featurePreviewPending=enabled;syncFeaturePreview();break;}
@@ -643,11 +660,12 @@ function roundEvent(type,data){
   case 'BONUS_ANTICIPATION_END':clearLoop('listen');break;
   case 'NUDGE_START':{
    // The displayed warrior uses the engine's mage id.
-   if(data.hero==='cleric')break; // The mage casts after all heroes have nudged.
+   if(data.hero==='cleric')break; // Mage audio starts with its own ring summon.
    if(data.hero==='warrior'){playBlessing(type);break;} // Priest audio follows its own nudge, not reel 5.
    if(data.hero!=='mage')break;
    if(!audible())break;
-   const start=context.currentTime;
+   const start=Math.max(context.currentTime,mageTailEnd);
+   mageTailEnd=0;
    if(!playFeatureLayer('swordReady',1,start,swordTracks))play('warriorHero',.72,.11);
    if(!playFeatureLayer('swordSkill',1,start,swordTracks))play('warriorCharge',1,.07);
    break;
@@ -674,6 +692,13 @@ function roundEvent(type,data){
    break;
   case 'MAGE_CONVERT_HIT':
    if(!data.reduced&&!playFeatureLayer('mageImpact',1,0,mageTracks))play('mageStrike',1,.07);
+   break;
+  case 'MAGE_CONVERT_END':
+   // Retire only this cast's tails and pending reduced-motion cues before the sword.
+   if(data.beforeSplit&&mageTracks.size){
+    stopFeatureLayers(mageTracks);
+    mageTailEnd=context.currentTime+.06; // fadeOutTrack stops the last source here.
+   }
    break;
   case 'WARRIOR_SHOUT':playFeatureLayer('swordShout',1,0,swordTracks);break;
   case 'WARRIOR_STRIKE_START':
@@ -796,6 +821,10 @@ function finishAward(skipped=false){
 }
 function endAward(keepTail=false,skipped=false){
  if(skipped)fadeSkippedWin();
+ // Keep MEGA tails available for next-spin cleanup without ducking the city BGM after exit.
+ if(keepTail&&mode==='main'&&award?.usesMegaLayers){
+  for(const track of awardLayers)track.megaTail=true;
+ }
  award=null;
  if(!keepTail)stopAwardTrack();
  for(const key of ['count','awardMusic','awardBed'])clearLoop(key);
@@ -812,11 +841,16 @@ window.addEventListener('pagehide',()=>{pageAway=true;syncWindowAudio();});
 window.addEventListener('pageshow',()=>{pageAway=false;syncWindowAudio();});
 document.addEventListener('freeze',()=>{pageFrozen=true;syncWindowAudio();});
 document.addEventListener('resume',()=>{pageFrozen=false;syncWindowAudio();});
-document.addEventListener('click',event=>{
- const button=event.target.closest('button');
- if(!button||button.disabled||event.defaultPrevented)return;
- if(button.matches('#quick,#minus,#plus,[data-bet],[data-auto-rounds]'))play('switch',.72,.045);
- else if(button.matches('#menu,#bet-open,#auto-open,#show-rules,#show-odds,#modal-close,#menu-back,#rule-sheet-close,[data-contract]'))play('tap',.68,.045);
-});
-window.GameAudio={loopFadeMs,fgEndOverlapMs,setState,startFree,fadeFeatureEnd,unlock,play,roundEvent,startAward,advanceAward,finishAward,endAward,endRound};
+// Play only from an accepted action. The first tap may also unlock Web Audio.
+function turn(up){
+ pendingTurn=null;
+ if(!audible())return;
+ const name=up?'turnUp':'turnDown';
+ if(!samples.has(name)){
+  pendingTurn={name,at:performance.now()};
+  return;
+ }
+ playSample(name,1,sfx);
+}
+window.GameAudio={loopFadeMs,fgEndOverlapMs,setState,startFree,fadeFeatureEnd,unlock,play,turn,roundEvent,startAward,advanceAward,finishAward,endAward,endRound};
 })();

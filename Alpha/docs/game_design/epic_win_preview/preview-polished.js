@@ -3,7 +3,7 @@
 
   const base = document.currentScript?.src || document.baseURI;
   const assetUrl = path => new URL(path, base).href;
-  const wingSource = '../priest_wings_preview/elegant_storyboard/animatic.html?sequence=1&finish=0&study=0&cocoonFloat=1&closedEdge=legacy&controlled=1&runtime=1&featherLight=blue-gray&v=20261126-epic-runtime-wings';
+  const wingSource = '../priest_wings_preview/elegant_storyboard/animatic.html?sequence=1&wingLayers=1&finish=0&study=0&cocoonFloat=1&closedEdge=legacy&controlled=1&runtime=1&featherLight=blue-gray&v=20261126-epic-runtime-wings';
   const wingDocument = null;
   const priestWindSource = '../priest_wind_cocoon_preview/index.html?windOnly=1&windOriginal=1&accelerate=1&cocoonIn=1&fixedWind=1&closedEdge=legacy&controlled=1&runtime=1&v=20261113-priest-wind-timing';
   const priestWindDocument = null;

@@ -24,7 +24,7 @@ function mount(sheet){
   prev.disabled=prev.hidden=state.index===0;next.disabled=next.hidden=state.index===state.count-1;
   if(focused===prev&&prev.disabled||focused===next&&next.disabled)copy.focus({preventScroll:true});
  };
- const go=(index,smooth=true)=>{const target=Math.max(0,Math.min(state.count-1,index));if(target!==state.index&&sheet.hasAttribute('data-rule-opening'))RuleSheetMotion.cancel();state.index=target;settle(smooth);};
+ const go=(index,smooth=true)=>{const target=Math.max(0,Math.min(state.count-1,index));if(target!==state.index){window.GameAudio?.turn(target>state.index);if(sheet.hasAttribute('data-rule-opening'))RuleSheetMotion.cancel();}state.index=target;settle(smooth);};
  const endDrag=(cancelClick=false)=>{if(state.drag){if(cancelClick)cancelledRelease={id:state.drag.id,until:Infinity};if(copy.hasPointerCapture(state.drag.id))copy.releasePointerCapture(state.drag.id);}state.drag=null;copy.classList.remove('rule-dragging');};
  const layout=()=>{
   if(sheet.hidden||!copy.clientWidth||!copy.clientHeight)return;

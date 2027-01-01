@@ -79,6 +79,7 @@ async function open(){
 }
 async function confirm(button){
  const run=active,modal=$('modal');if(!run||run.phase!=='ready'||!modal.open)return false;
+ window.GameAudio?.turn(true);
  // Capture the rendered hover offset before confirmation changes classes or focus.
  const lift=new DOMMatrixReadOnly(getComputedStyle(button,'::before').transform);
  phase(run,'confirming');modal.dataset.essential='1';modal.classList.add('auto-confirming');button.classList.add('auto-chosen');run.rail.querySelectorAll('button').forEach(b=>b.disabled=true);const closer=modal.querySelector('.popup-control-close');if(closer)closer.disabled=true;GameControls.sync();

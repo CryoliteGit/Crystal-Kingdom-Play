@@ -60,6 +60,13 @@
     let frame = 0;
     let pulseAt = -Infinity;
     let gained = false;
+    let shownRemaining = null;
+
+    function showRemaining(value) {
+      shownRemaining = value;
+      host.dataset.remaining = value;
+      label.value = `Free Game Remaining ${value}`;
+    }
     let lastDraw = -Infinity;
     let time = 0;
     let lastTick = null;
@@ -241,7 +248,12 @@
           paintBrazier(slot, exit.first + sequence, blend);
         }
       }
-      paintNumber(current.remaining, now - pulseAt);
+      // Use the same clock as the fill, including when frames are skipped.
+      const age = now - pulseAt;
+      if (shownRemaining !== current.remaining && age >= riseMs / 2) {
+        showRemaining(current.remaining);
+      }
+      paintNumber(shownRemaining, age);
       host.classList.add('fg-counter-ready');
     }
 
@@ -268,6 +280,7 @@
       if (!next) {
         host.hidden = true;
         current = null;
+        shownRemaining = null;
         visible.clear();
         arriving.clear();
         departing.clear();
@@ -282,16 +295,16 @@
       }
       host.hidden = false;
       if (current?.remaining === next.remaining) return;
-      host.dataset.remaining = next.remaining;
-      label.value = `Free Game Remaining ${next.remaining}`;
-      // Only the flame count saturates. The dial always shows the actual remaining spins.
+      const animate = images && !reduced.matches && !document.hidden;
+      // Credit the game immediately. Only the dial and live label wait for half fill.
+      if (!animate || !current || next.remaining < current.remaining) showRemaining(next.remaining);
       const desired = new Map();
       for (const slot of slots) {
         if (next.remaining >= slot.minimum) desired.set(slot.minimum, slot);
       }
       host.dataset.pots = desired.size;
       const now = time;
-      if (images && !reduced.matches && !document.hidden) {
+      if (animate) {
         if (current) {
           gained = next.remaining > current.remaining;
           pulseAt = now;
@@ -319,6 +332,7 @@
 
     function resume() {
       if (document.hidden || reduced.matches) {
+        if (current && shownRemaining !== current.remaining) showRemaining(current.remaining);
         arriving.clear();
         departing.clear();
         finishEntry();
